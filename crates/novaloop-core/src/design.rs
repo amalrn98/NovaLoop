@@ -420,6 +420,131 @@ impl DesignProblem {
         Ok(out)
     }
 
+    /// Grid, then golden-section refinement, along variable `index` with the
+    /// other variables fixed at `point`. Returns the grid and refinement evaluations.
+    fn line_search(
+        &self,
+        simulator: &dyn Simulator,
+        index: usize,
+        point: &[f64],
+        grid_points: usize,
+        refine_steps: usize,
+    ) -> (Vec<Evaluation>, Vec<Evaluation>) {
+        let var = &self.variables[index];
+        let at = |u: f64| {
+            let mut v = point.to_vec();
+            v[index] = var.at(u);
+            v
+        };
+        let u_of = |i: usize| i as f64 / (grid_points - 1) as f64;
+        let grid: Vec<Evaluation> = (0..grid_points)
+            .map(|i| self.evaluate(simulator, &at(u_of(i))))
+            .collect();
+        let best_i = (0..grid.len())
+            .min_by(|&a, &b| better(&grid[a], &grid[b]))
+            .expect("grid is not empty");
+        let (mut lo, mut hi) = (
+            u_of(best_i.saturating_sub(1)),
+            u_of((best_i + 1).min(grid_points - 1)),
+        );
+        let phi = (5f64.sqrt() - 1.0) / 2.0;
+        let mut refinement: Vec<Evaluation> = Vec::new();
+        let eval_u = |u: f64, store: &mut Vec<Evaluation>| -> usize {
+            store.push(self.evaluate(simulator, &at(u)));
+            store.len() - 1
+        };
+        let (mut x1, mut x2) = (hi - phi * (hi - lo), lo + phi * (hi - lo));
+        let (mut i1, mut i2) = (eval_u(x1, &mut refinement), eval_u(x2, &mut refinement));
+        for _ in 0..refine_steps {
+            if better(&refinement[i1], &refinement[i2]) != Ordering::Greater {
+                hi = x2;
+                x2 = x1;
+                i2 = i1;
+                x1 = hi - phi * (hi - lo);
+                i1 = eval_u(x1, &mut refinement);
+            } else {
+                lo = x1;
+                x1 = x2;
+                i1 = i2;
+                x2 = lo + phi * (hi - lo);
+                i2 = eval_u(x2, &mut refinement);
+            }
+        }
+        (grid, refinement)
+    }
+
+    /// Coordinate search for any number of variables: starting from the middle
+    /// of every range, optimize one variable at a time (grid, then
+    /// golden-section) with the others fixed, and repeat for up to `cycles`
+    /// passes or until a full pass changes nothing. Slower to converge than a
+    /// joint method and it can stop on a ridge or a local optimum, so the notes
+    /// say so and every evaluation is kept.
+    pub fn optimize_coordinate(
+        &self,
+        simulator: &dyn Simulator,
+        grid_points: usize,
+        refine_steps: usize,
+        cycles: usize,
+    ) -> Result<Optimization, DesignError> {
+        self.check()?;
+        if grid_points < 3 {
+            return Err(DesignError::GridTooSmall);
+        }
+        let per_line = grid_points + refine_steps + 2;
+        let total = per_line
+            .saturating_mul(self.variables.len())
+            .saturating_mul(cycles.max(1));
+        if total > MAX_EVALUATIONS {
+            return Err(DesignError::TooManyEvaluations(total));
+        }
+        let mut point: Vec<f64> = self.variables.iter().map(|v| v.at(0.5)).collect();
+        let mut all_grid = Vec::new();
+        let mut all_refine = Vec::new();
+        let mut best = self.evaluate(simulator, &point);
+        let mut cycles_run = 0;
+        for _ in 0..cycles.max(1) {
+            cycles_run += 1;
+            let before = point.clone();
+            for i in 0..self.variables.len() {
+                let (grid, refine) =
+                    self.line_search(simulator, i, &point, grid_points, refine_steps);
+                let line_best = grid
+                    .iter()
+                    .chain(refine.iter())
+                    .min_by(|a, b| better(a, b))
+                    .expect("at least one evaluation")
+                    .clone();
+                all_grid.extend(grid);
+                all_refine.extend(refine);
+                // Move only if the line found something at least as good as the current point.
+                if better(&line_best, &best) != Ordering::Greater {
+                    point = line_best.values.clone();
+                    best = line_best;
+                }
+            }
+            if point == before {
+                break;
+            }
+        }
+        let evaluations = 1 + all_grid.len() + all_refine.len();
+        let mut notes = vec![format!(
+            "Coordinate search, {cycles_run} pass(es). No proof of a global optimum; it can stop on a ridge or a local optimum."
+        )];
+        if !best.feasible {
+            notes.push(
+                "No feasible candidate was found; the best candidate has the smallest violation."
+                    .to_string(),
+            );
+        }
+        Ok(Optimization {
+            best,
+            grid: all_grid,
+            refinement: all_refine,
+            evaluations,
+            notes,
+        })
+    }
+
     /// Grid search followed by golden-section refinement. Exactly one variable.
     pub fn optimize_1d(
         &self,
@@ -442,39 +567,8 @@ impl DesignProblem {
                 grid_points + refine_steps + 2,
             ));
         }
-        let var = &self.variables[0];
-        let grid = self.sweep_grid(simulator, &[grid_points])?;
-        let best_i = (0..grid.len())
-            .min_by(|&a, &b| better(&grid[a], &grid[b]))
-            .expect("grid is not empty");
-        let u_of = |i: usize| i as f64 / (grid_points - 1) as f64;
-        let (mut lo, mut hi) = (
-            u_of(best_i.saturating_sub(1)),
-            u_of((best_i + 1).min(grid_points - 1)),
-        );
-        let phi = (5f64.sqrt() - 1.0) / 2.0;
-        let mut refinement: Vec<Evaluation> = Vec::new();
-        let eval_u = |u: f64, store: &mut Vec<Evaluation>| -> usize {
-            store.push(self.evaluate(simulator, &[var.at(u)]));
-            store.len() - 1
-        };
-        let (mut x1, mut x2) = (hi - phi * (hi - lo), lo + phi * (hi - lo));
-        let (mut i1, mut i2) = (eval_u(x1, &mut refinement), eval_u(x2, &mut refinement));
-        for _ in 0..refine_steps {
-            if better(&refinement[i1], &refinement[i2]) != Ordering::Greater {
-                hi = x2;
-                x2 = x1;
-                i2 = i1;
-                x1 = hi - phi * (hi - lo);
-                i1 = eval_u(x1, &mut refinement);
-            } else {
-                lo = x1;
-                x1 = x2;
-                i1 = i2;
-                x2 = lo + phi * (hi - lo);
-                i2 = eval_u(x2, &mut refinement);
-            }
-        }
+        let start = [self.variables[0].at(0.0)];
+        let (grid, refinement) = self.line_search(simulator, 0, &start, grid_points, refine_steps);
         let evaluations = grid.len() + refinement.len();
         let best = grid
             .iter()
@@ -856,6 +950,71 @@ mod tests {
         assert!(matches!(
             one.optimize_1d(&BaselineSimulator, 2, 5),
             Err(DesignError::GridTooSmall)
+        ));
+    }
+
+    /// Reference problem 3 (two variables): pick damping and stiffness so that the logarithmic
+    /// decrement is 0.5. Any point on the curve zeta = delta / sqrt(4 pi^2 + delta^2) is right,
+    /// and the closed form says which curve.
+    #[test]
+    fn reference_problem_two_variable_target_lies_on_the_closed_form_curve() {
+        let delta: f64 = 0.5;
+        let zeta_star = delta / (4.0 * std::f64::consts::PI.powi(2) + delta * delta).sqrt();
+        let stiffness = DesignVariable {
+            entity: "spring".into(),
+            property: "stiffness".into(),
+            unit: Unit::NewtonPerMetre,
+            min: 50.0,
+            max: 400.0,
+            scale: Scale::Log,
+        };
+        let p = problem(
+            vec![damping_var(0.5, 15.0), stiffness],
+            vec![],
+            Objective::Target {
+                observation: "log_decrement".into(),
+                unit: Unit::Dimensionless,
+                value: delta,
+            },
+        );
+        let opt = p
+            .optimize_coordinate(&BaselineSimulator, 15, 25, 3)
+            .unwrap();
+        assert!(opt.best.error.is_none(), "{:?}", opt.best);
+        let (c, k) = (opt.best.values[0], opt.best.values[1]);
+        let zeta = c / (2.0 * (k * 1.0f64).sqrt());
+        assert!(
+            (zeta - zeta_star).abs() < 0.005 * zeta_star,
+            "zeta {zeta} vs closed form {zeta_star} at c = {c}, k = {k}"
+        );
+        assert!(opt.best.score.unwrap() < 5e-3, "score {:?}", opt.best.score);
+        assert_eq!(opt.evaluations, 1 + opt.grid.len() + opt.refinement.len());
+        assert!(opt.notes[0].contains("Coordinate search"));
+    }
+
+    #[test]
+    fn coordinate_search_handles_one_variable_and_limits() {
+        let p = problem(
+            vec![damping_var(3.0, 8.0)],
+            vec![settle_at_most(2.0)],
+            Objective::MinimizeVariable {
+                entity: "damper".into(),
+                property: "damping".into(),
+            },
+        );
+        let opt = p
+            .optimize_coordinate(&BaselineSimulator, 11, 15, 2)
+            .unwrap();
+        assert!(opt.best.feasible);
+        let one_d = p.optimize_1d(&BaselineSimulator, 11, 15).unwrap();
+        assert!((opt.best.values[0] - one_d.best.values[0]).abs() < 0.1);
+        assert!(matches!(
+            p.optimize_coordinate(&BaselineSimulator, 2, 5, 1),
+            Err(DesignError::GridTooSmall)
+        ));
+        assert!(matches!(
+            p.optimize_coordinate(&BaselineSimulator, 100, 100, 100),
+            Err(DesignError::TooManyEvaluations(_))
         ));
     }
 

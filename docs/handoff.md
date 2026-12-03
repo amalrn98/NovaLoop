@@ -4,6 +4,8 @@ Read this first when picking the project up in a new session. It is kept short a
 
 ## What exists
 
+The repository is public and open source (owner, 2026-12-03). Do not commit tokens, local paths or personal data. `SECURITY.md` gives the private reporting route.
+
 - `crates/novaloop-core`: units, world state, reference solution, baseline simulator, normalizer, experiment records, proposal schema and validation, orchestrator loop, and the Phase 3 to 5 modules: `graph` (world model), `design` (engineering workflows), `hypothesis` (scientific exploration). Runs without any C library.
 - `crates/novaloop-mujoco`: MuJoCo adapter (pinned `mujoco-rs`, MuJoCo C library fetched by `scripts/setup-mujoco.sh`).
 - `crates/novaloop-llm`: OpenAI-compatible HTTP adapter and `examples/settling_task.rs`.
@@ -43,12 +45,19 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 
 ## Session log
 
+### 2026-12-03 (session 1, remaining items and public release)
+
+- Done: `run_settling_task_on_graph` (graph in, record and checked graph history out). `optimize_coordinate` for several variables, with a two-variable reference problem checked against the closed form. A second graph schema (`two_mass_chain`) showing the graph is not tied to one system. SECURITY.md, README and CONTRIBUTING updated for the public repository.
+- Verified: all tests, fmt and clippy in CI. No token or secret appears in the repository files or history (searched for token prefixes).
+- Not verified or not done: the loop internals still run on the Phase 1 world state, so the graph is built from the record afterwards. The second schema has no simulator, so it shows the schema and history machinery only, not a second physical system. A code of conduct was not added (the owner can choose one). Real model, empirical data and domain modules remain open.
+- First thing next session: the real-model run (`docs/running-with-a-model.md`), then decide what the results change.
+
 ### 2026-12-03 (session 1, connecting the phases)
 
 - Done: owner confirmed the prototype spec (now Accepted) and the 3D framework item (closed, MuJoCo only). `graph_link::replay_into_graph` rebuilds an experiment record as graph versions and checks each step against the record. Phase 4 optimizer and Phase 5 predictions and experiment ranking checked on MuJoCo against the baseline. Phase 0 is complete.
 - Verified: replay on baseline and MuJoCo runs, including a record with unparseable and rejected requests; a graph for another system and a tampered record are refused. MuJoCo and baseline give the same damping (within 0.02) and the same experiment ranking.
 - Not verified: the live model loop still runs on the Phase 1 world state; the graph is built after the fact from the record. Real model, empirical data and any second system are untested.
-- Next if continuing: run the loop directly on the graph; add a second system; multi-variable optimization.
+- Next if continuing: run the loop directly on the graph; add a second simulated system; multi-variable optimization.
 
 Newest first. One entry per working session: date, what was done (with PR numbers), what was verified, what was not, and what is left or waiting. Keep entries short and factual.
 
