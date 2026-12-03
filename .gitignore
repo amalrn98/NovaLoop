@@ -58,3 +58,6 @@ Thumbs.db
 
 # Rust
 target/
+
+# Local MuJoCo library download
+.mujoco/

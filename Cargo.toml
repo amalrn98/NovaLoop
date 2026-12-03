@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/novaloop-core"]
+members = ["crates/novaloop-core", "crates/novaloop-mujoco"]
+# Plain `cargo test` covers the core only. The MuJoCo adapter needs the MuJoCo C
+# library (see scripts/setup-mujoco.sh); use `--workspace` to include it.
+default-members = ["crates/novaloop-core"]
 
 [workspace.package]
 version = "0.0.1"

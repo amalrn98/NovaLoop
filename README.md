@@ -23,11 +23,11 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | Deterministic baseline solver (fixed-step RK4, no physics engine) | Implemented, validated against the analytical solution |
 | Feedback normalizer (units, diagnostics, derived observations) | Implemented and tested |
 | Experiment records (prediction, simulation, observation, validation kept separate; JSON round trip) | Implemented and tested |
-| Physics-engine adapter | Not implemented. Engine choice is open ([decision 0002](docs/decisions/0002-physics-engine-selection.md)) |
+| Physics-engine adapter (MuJoCo) | Implemented for the mass-spring-damper and validated against the analytical solution ([decision 0002](docs/decisions/0002-physics-engine-selection.md)) |
 | LLM adapter | Not implemented. Model runtime is undecided |
 | Orchestrator, 3D/spatial layer | Not implemented |
 
-Phase 1 of the [roadmap](docs/roadmap.md) is not closed until a physics-engine adapter exists and passes the same validation as the baseline. No LLM, physics engine, or 3D framework has been selected. The implementation language is Rust.
+The implementation language is Rust and the physics engine is MuJoCo. No LLM runtime or 3D framework has been selected.
 
 ## How the loop works
 
@@ -86,6 +86,7 @@ The first problem is a one-dimensional mass-spring-damper, `m x'' + c x' + k x =
 Current results against the analytical solution, baseline case `m=1 kg, k=100 N/m, c=2 N s/m, x0=0.1 m, v0=0`:
 
 - Maximum displacement error of the RK4 baseline is about 3e-11 m at a 1 ms step.
+- The MuJoCo adapter, with its RK4 integrator at a 1 ms step, meets the same tolerances in the undamped, underdamped, critical and overdamped cases. MuJoCo's other integrators do not at that step (see decision 0002).
 - Damping observations (logarithmic decrement, peak interval) match the analytical values to within 1.3e-4 relative error at a 10 ms step and 1.6e-7 at a 1 ms step.
 - Acceptance tolerances are 1e-3 of the initial displacement for the trajectory and 1e-3 relative for damping observations.
 
@@ -103,6 +104,8 @@ crates/novaloop-core/     Rust library
   src/units.rs            Units and quantities
   src/normalize.rs        Feedback normalizer
   src/record.rs           Experiment records and JSON serialization
+crates/novaloop-mujoco/   MuJoCo adapter (needs the MuJoCo C library)
+scripts/setup-mujoco.sh   Downloads and verifies the MuJoCo library
 docs/
   architecture.md         Components, data flow, interfaces
   roadmap.md              Phased plan
@@ -114,22 +117,31 @@ docs/
 
 ## Getting started
 
-Requires a recent stable Rust toolchain (developed with Rust 1.97; no minimum supported version has been set).
+Requires a recent stable Rust toolchain (developed with Rust 1.97). The MuJoCo binding needs Rust 1.95 or newer. No minimum supported version has been set for the core crate.
+
+Core crate only (no C library needed):
 
 ```
 cargo test
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
 ```
 
-CI runs the same three commands on every push to `main` and every pull request.
+Whole workspace, including the MuJoCo adapter (Linux x86_64):
+
+```
+eval "$(scripts/setup-mujoco.sh)"      # downloads MuJoCo 3.17.0 to ./.mujoco and checks its SHA-256
+cargo test --workspace
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+CI runs the last three commands plus the library setup on every push to `main` and every pull request.
 
 ## Roadmap
 
 | Phase | Focus | State |
 |---|---|---|
 | 0 | Foundations: language, problem, schemas | Mostly done; engine and 3D framework comparison open |
-| 1 | Minimal physical loop without an LLM | In progress, waiting on the physics-engine adapter |
+| 1 | Minimal physical loop without an LLM | Core items done; being closed out |
 | 2 | Language-model integration through a structured proposal interface | Not started |
 | 3 | World-model development | Not started |
 | 4 | Engineering workflows | Not started |
@@ -144,9 +156,9 @@ Significant choices are written down as decision records in [docs/decisions](doc
 | Record | Topic | Status |
 |---|---|---|
 | [0001](docs/decisions/0001-implementation-language.md) | Implementation language | Accepted: Rust |
-| [0002](docs/decisions/0002-physics-engine-selection.md) | Physics engine | Proposed, no engine selected |
+| [0002](docs/decisions/0002-physics-engine-selection.md) | Physics engine | Accepted: MuJoCo |
 
-Open questions include the physics engine, the 3D framework, the compact-LLM runtime, how state updates and identity mapping are represented, and what evidence is required before expanding to another physical domain. An unresolved option is not an adopted decision.
+Open questions include the 3D framework, the compact-LLM runtime, how state updates and identity mapping are represented, and what evidence is required before expanding to another physical domain. An unresolved option is not an adopted decision.
 
 ## Contributing
 

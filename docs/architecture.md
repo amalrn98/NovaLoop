@@ -139,9 +139,9 @@ A loaded beam or a mass-spring system could meet these requirements. The choice 
 The following decisions are intentionally unresolved:
 - LLM runtime and model
 - World-model representation and update strategy
-- Physics engine
+- ~~Physics engine~~ Decided: MuJoCo (`docs/decisions/0002-physics-engine-selection.md`)
 - 3D scene and rendering framework
 - Internal message and state schemas
-- Experiment storage format
+- Experiment storage format (JSON is used in the prototype; not yet a settled choice)
 - Whether learned dynamics or surrogate models are needed
 - How uncertainty and simulator validity will be assessed

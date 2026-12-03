@@ -12,9 +12,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Toolchain versions
         run: rustc --version && cargo --version
+      - name: MuJoCo library
+        run: scripts/setup-mujoco.sh "$RUNNER_TEMP/mujoco" | sed 's/^export //' | tr -d '"' >> "$GITHUB_ENV"
       - name: Format
         run: cargo fmt --check
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
-        run: cargo test
+        run: cargo test --workspace
