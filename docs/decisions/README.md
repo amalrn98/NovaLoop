@@ -10,3 +10,4 @@ Do not treat an Open or Proposed record as an adopted decision.
 |---|---|---|
 | 0001 | Implementation language | Accepted (Rust) |
 | 0002 | Physics engine selection | Accepted (MuJoCo) |
+| 0003 | Language-model runtime and adapter interface | Proposed (awaiting owner) |
