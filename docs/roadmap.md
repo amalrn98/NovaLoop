@@ -18,8 +18,8 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 - [x] Implement a small, explicit world-state schema (`novaloop-core::world` and `units`; mass-spring-damper only, not the Phase 3 world model).
 - [ ] Implement a physics-engine adapter for one selected engine.
 - [x] Run a deterministic baseline simulation without an LLM (fixed-step RK4 in `novaloop-core::baseline`, mass-spring-damper only; no physics engine yet).
-- [ ] Normalize simulation outputs into structured observations.
-- [ ] Store complete experiment configurations and results.
+- [x] Normalize simulation outputs into structured observations (`novaloop-core::normalize`; time of first peak and logarithmic decrement still to add).
+- [x] Store complete experiment configurations and results (`novaloop-core::record`, JSON).
 - [ ] Validate results against an analytical solution or trusted benchmark.
 
 **Exit criterion:** Reproducible simulation runs with validated inputs, outputs, units, and error reporting.

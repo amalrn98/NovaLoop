@@ -5,6 +5,8 @@
 //! or LLM adapter exists yet, and none has been selected.
 
 pub mod baseline;
+pub mod normalize;
+pub mod record;
 pub mod reference;
 pub mod units;
 pub mod world;

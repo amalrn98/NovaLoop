@@ -117,6 +117,22 @@ impl Quantity {
     }
 }
 
+/// A quantity with a name, for lists of observations and parameters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NamedQuantity {
+    pub name: String,
+    pub quantity: Quantity,
+}
+
+impl NamedQuantity {
+    pub fn new(name: &str, value: f64, unit: Unit) -> Result<Self, UnitError> {
+        Ok(NamedQuantity {
+            name: name.to_string(),
+            quantity: Quantity::new(value, unit)?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
