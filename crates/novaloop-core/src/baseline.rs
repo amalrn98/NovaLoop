@@ -7,13 +7,18 @@
 //! drift. Runs are deterministic for identical inputs on the same platform.
 
 use crate::reference::{MassSpringDamper, ParamError};
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Upper bound on integration steps, as a resource limit.
 pub const MAX_STEPS: usize = 10_000_000;
 
+/// Maximum allowed displacement error relative to |x0|, from the acceptance
+/// criteria in `docs/prototype-spec.md`.
+pub const SPEC_DISPLACEMENT_TOLERANCE_REL: f64 = 1e-3;
+
 /// Integration settings. These are recorded with every trajectory.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SimConfig {
     pub dt_s: f64,
     pub t_end_s: f64,
@@ -27,7 +32,7 @@ pub struct Sample {
 }
 
 /// Solver diagnostics reported alongside the samples.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Diagnostics {
     pub steps: usize,
     pub max_abs_x_m: f64,
