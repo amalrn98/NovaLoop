@@ -1,0 +1,7 @@
+//! NovaLoop core.
+//!
+//! Currently contains only the analytical reference for the first prototype
+//! problem (see `docs/prototype-spec.md`). No simulation engine, world model,
+//! or LLM adapter exists yet, and none has been selected.
+
+pub mod reference;

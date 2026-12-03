@@ -91,13 +91,13 @@ These documents describe the current working direction. Proposed components and 
 
 ## Technology choices and open questions
 
-NovaLoop is intentionally not committed to a particular LLM provider, world-model technique, physics engine, rendering framework, or implementation language at this stage. These choices should follow a documented comparison against the first prototype's requirements.
+The implementation language is Rust ([decision record](docs/decisions/0001-implementation-language.md)). NovaLoop is intentionally not committed to a particular LLM provider, world-model technique, physics engine, or rendering framework at this stage. These choices should follow a documented comparison against the first prototype's requirements.
 
 Among the questions still to resolve are:
 
 - Which physical problem provides the clearest first validation target?
 - What are the minimum world-state and proposal schemas?
-- Which physics engine and 3D framework best fit the selected problem?
+- Which physics engine and 3D framework best fit the selected problem, given the Rust implementation language?
 - How should state updates, identity mapping, and experiment history be represented?
 - What uncertainty information can each component provide, and how should it be communicated?
 - Which parts of the world model should initially be explicit and deterministic, and where might learned representations become useful?
@@ -126,7 +126,15 @@ When information is missing, inspect the repository and documentation first. If 
 
 ## Repository status
 
-NovaLoop is in the architecture and prototyping stage. The repository contains project documentation and the Apache License 2.0. The initial implementation choices and first prototype specification remain open. No particular model, simulator, or 3D framework should be described as selected until that decision has been made and documented.
+NovaLoop is in the architecture and prototyping stage. The repository contains project documentation, the Apache License 2.0, a Rust workspace, and an analytical reference solution for the first prototype problem (a mass-spring-damper, see [prototype specification](docs/prototype-spec.md)). No simulator or physics engine, world model, or LLM adapter is implemented. No particular model, physics engine, or 3D framework should be described as selected until that decision has been made and documented.
+
+## Building and testing
+
+```
+cargo test
+```
+
+The workspace has been built and tested with Rust 1.75 only; a minimum supported version has not been set.
 
 ## License
 

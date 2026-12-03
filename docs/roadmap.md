@@ -8,7 +8,7 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 - [x] Define the distinction between world representation and physics simulation.
 - [x] Define prediction, simulation result, and experimental observation as separate evidence categories.
 - [ ] Agree on the first prototype problem and acceptance criteria.
-- [ ] Select initial implementation language and development environment.
+- [x] Select initial implementation language (Rust, see `docs/decisions/0001-implementation-language.md`). Development environment details remain to be documented.
 - [ ] Compare candidate physics engines and 3D frameworks against the prototype requirements.
 
 **Exit criterion:** A documented, bounded prototype specification with measurable success criteria.
