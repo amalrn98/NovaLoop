@@ -1,0 +1,9 @@
+[package]
+name = "spike-rapier"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+novaloop-core = { path = "../novaloop-core" }
+rapier3d-f64 = "*"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/novaloop-core"]
+members = ["crates/novaloop-core", "crates/spike-rapier"]
 
 [workspace.package]
 version = "0.0.1"

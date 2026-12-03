@@ -1,0 +1,23 @@
+tolerance on max|x error| = 1.0e-4 m (1e-3 * |x0|)
+solver               dt  iters   max|dx| (m)  logdec errinterval err
+rk4 baseline       1e-2      0      3.098e-7     9.95e-6     4.82e-5
+rapier accel       1e-2      4      4.348e-3     1.25e-1     7.76e-4
+rapier accel       1e-2     16      1.136e-3     3.12e-2     1.91e-4
+rapier force       1e-2      4      4.348e-3     1.25e-1     7.76e-4
+rapier force       1e-2     16      1.136e-3     3.12e-2     1.91e-4
+rk4 baseline       1e-3      0     3.077e-11     1.95e-8     1.57e-7
+rapier accel       1e-3      4      4.585e-4     1.25e-2     5.43e-5
+rapier accel       1e-3     16      1.151e-4     3.12e-3     1.33e-5
+rapier force       1e-3      4      4.585e-4     1.25e-2     5.43e-5
+rapier force       1e-3     16      1.151e-4     3.12e-3     1.33e-5
+rk4 baseline       1e-4      0     3.208e-15    8.26e-12     4.87e-9
+rapier accel       1e-4      4      4.610e-5     1.25e-3     5.23e-6
+rapier accel       1e-4     16      1.153e-5     3.12e-4     1.31e-6
+rapier force       1e-4      4      4.610e-5     1.25e-3     5.23e-6
+rapier force       1e-4     16      1.153e-5     3.12e-4     1.31e-6
+
+mass 2 kg, same wn and zeta, dt=1e-4, iters=16
+rapier accel       1e-4     16      8.101e-2     4.22e-1     2.89e-1
+rapier force       1e-4     16      1.153e-5     3.12e-4     1.31e-6
+bitwise identical repeat run: true
+20000 steps wall time: rapier 283.298758ms, rk4 1.033318ms
