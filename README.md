@@ -28,6 +28,8 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | Orchestrator for the bounded Phase 2 task (choose damping to reach a settling time) | Implemented and tested with a stub and scripted replies. Not yet run with a real model |
 | 3D/spatial layer | Not implemented |
 
+To try a real model, see [docs/running-with-a-model.md](docs/running-with-a-model.md).
+
 The implementation language is Rust and the physics engine is MuJoCo. The language model runs as a separate server behind an HTTP adapter; the model itself and a 3D framework have not been selected.
 
 ## How the loop works
