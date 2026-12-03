@@ -27,9 +27,9 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 
 ## Phase 2: Language-model integration
 
-- [ ] Define a structured proposal schema for the LLM.
-- [ ] Implement a replaceable LLM adapter.
-- [ ] Validate and constrain model-generated proposals before execution.
+- [x] Define a structured proposal schema for the LLM (`novaloop-core::proposal`: strict JSON, parameter changes with units, rationale, assumptions, predictions, rejection conditions; JSON Schema for constrained decoding).
+- [ ] Implement a replaceable LLM adapter (the `LlmAdapter` trait and a scripted test adapter exist; no model runtime yet, see decision 0003).
+- [x] Validate and constrain model-generated proposals before execution (`proposal::validate` and `apply`: entity and parameter match, units, ranges, counts, text limits; all issues reported; input state never mutated).
 - [ ] Return normalized simulation feedback to the LLM.
 - [ ] Demonstrate multiple iterations in a bounded task.
 - [ ] Record every proposal, decision, and result.

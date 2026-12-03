@@ -6,6 +6,7 @@
 
 pub mod baseline;
 pub mod normalize;
+pub mod proposal;
 pub mod record;
 pub mod reference;
 pub mod units;
