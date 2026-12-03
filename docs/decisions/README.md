@@ -12,4 +12,4 @@ Do not treat an Open or Proposed record as an adopted decision.
 | 0002 | Physics engine selection | Accepted (MuJoCo) |
 | 0003 | Language-model runtime and adapter interface | Accepted (server process, HTTP) |
 | 0004 | First compact language model | Accepted (Qwen3-4B-Instruct-2507, provisional until run) |
-| 0005 | World-model representation and scene linkage | Proposed (awaiting owner) |
+| 0005 | World-model representation and scene linkage | Accepted (property graph, MuJoCo only) |

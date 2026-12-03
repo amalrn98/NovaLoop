@@ -5,6 +5,7 @@
 //! or LLM adapter exists yet, and none has been selected.
 
 pub mod baseline;
+pub mod graph;
 pub mod normalize;
 pub mod orchestrator;
 pub mod proposal;

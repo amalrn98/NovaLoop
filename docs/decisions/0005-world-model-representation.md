@@ -1,6 +1,6 @@
 # 0005: World-model representation and scene linkage
 
-Status: **Proposed**. Waiting for the owner. No Phase 3 code is written until this is accepted.
+Status: **Accepted** (owner, 2026-12-03): option B, property graph, MuJoCo-only scene linkage. Built in `novaloop-core::graph`. Revisit if a feature needs scene capabilities MuJoCo does not provide.
 
 ## Problem
 
@@ -36,6 +36,6 @@ For scene linkage: no separate 3D framework for now. Each entity carries an opti
 
 No external framework was researched for this record. The options above are described from the current code and the architecture document only. If you want a comparison of named 3D or scene frameworks, say so and I will research them before you decide.
 
-## Decision needed from the owner
+## Decision
 
-Accept B with MuJoCo-only scene linkage, choose another option, or ask for the framework research first.
+The owner chose option B with MuJoCo-only scene linkage, from a three-way choice (property graph, research frameworks first, typed structs).
