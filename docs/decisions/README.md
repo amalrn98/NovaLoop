@@ -1,0 +1,12 @@
+# Decision Records
+
+Each file records one significant choice: the problem, the options, the trade-offs, and the outcome.
+
+Status values: **Open** (options being compared), **Proposed** (a recommendation awaits agreement), **Accepted**, **Superseded**.
+
+Do not treat an Open or Proposed record as an adopted decision.
+
+| ID | Title | Status |
+|---|---|---|
+| 0001 | Implementation language | Open |
+| 0002 | Physics engine selection | Open |
