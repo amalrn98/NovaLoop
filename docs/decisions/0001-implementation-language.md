@@ -36,7 +36,7 @@ These are general characteristics and have not been checked against the specific
 
 **Decision:** Rust is the implementation language. Selected by the project owner on 2026-12-03, after reviewing the options above.
 
-**Rationale:** The owner has not yet recorded their reasons. Add them here.
+**Rationale (stated by the owner):** Rust reduces the compute and resources the system needs. If the project grows into a larger effort, the foundation should already be efficient, so the language is chosen with that possible expansion in mind rather than changed later.
 
 **Consequences and trade-offs:**
 - Candidate physics engines in 0002 must be reachable from Rust, through native Rust crates or an FFI boundary. Engine choice is still open.
