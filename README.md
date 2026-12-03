@@ -116,6 +116,7 @@ docs/
   architecture.md         Components, data flow, interfaces
   roadmap.md              Phased plan
   prototype-spec.md       First problem and acceptance criteria
+  handoff.md              Current state and next steps (read first when resuming)
   working-agreement.md    How decisions are made on this project
   decisions/              Decision records
 .github/workflows/ci.yml  Format, lint, test
@@ -165,6 +166,7 @@ Significant choices are written down as decision records in [docs/decisions](doc
 | [0002](docs/decisions/0002-physics-engine-selection.md) | Physics engine | Accepted: MuJoCo |
 | [0003](docs/decisions/0003-llm-runtime.md) | Language-model runtime | Accepted: server process over HTTP |
 | [0004](docs/decisions/0004-model-choice.md) | First compact language model | Accepted: Qwen3-4B-Instruct-2507, provisional until run |
+| [0005](docs/decisions/0005-world-model-representation.md) | World-model representation | Proposed, awaiting owner |
 
 Open questions include the model, the 3D framework, the compact-LLM runtime, how state updates and identity mapping are represented, and what evidence is required before expanding to another physical domain. An unresolved option is not an adopted decision.
 
