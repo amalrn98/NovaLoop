@@ -20,7 +20,7 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 - [x] Run a deterministic baseline simulation without an LLM (fixed-step RK4 in `novaloop-core::baseline`, mass-spring-damper only; no physics engine yet).
 - [x] Normalize simulation outputs into structured observations (`novaloop-core::normalize`; time of first peak and logarithmic decrement still to add).
 - [x] Store complete experiment configurations and results (`novaloop-core::record`, JSON).
-- [ ] Validate results against an analytical solution or trusted benchmark.
+- [x] Validate results against an analytical solution (RK4 baseline, mass-spring-damper only: displacement, logarithmic decrement, peak interval; see `novaloop-core::record::Validation`). Any engine adapter still needs the same validation.
 
 **Exit criterion:** Reproducible simulation runs with validated inputs, outputs, units, and error reporting.
 

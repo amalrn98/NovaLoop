@@ -29,6 +29,9 @@ pub enum Unit {
     NewtonSecondPerMetre,
     #[serde(rename = "J")]
     Joule,
+    /// Pure number, for example a damping ratio or a logarithmic decrement.
+    #[serde(rename = "1")]
+    Dimensionless,
 }
 
 impl Unit {
@@ -42,6 +45,7 @@ impl Unit {
             Unit::NewtonPerMetre => "N/m",
             Unit::NewtonSecondPerMetre => "N s/m",
             Unit::Joule => "J",
+            Unit::Dimensionless => "1",
         }
     }
 
@@ -56,6 +60,7 @@ impl Unit {
             Unit::NewtonPerMetre => [1, 0, -2],
             Unit::NewtonSecondPerMetre => [1, 0, -1],
             Unit::Joule => [1, 2, -2],
+            Unit::Dimensionless => [0, 0, 0],
         }
     }
 }
@@ -206,6 +211,7 @@ mod tests {
             Unit::NewtonPerMetre,
             Unit::NewtonSecondPerMetre,
             Unit::Joule,
+            Unit::Dimensionless,
         ] {
             let json = serde_json::to_string(&u).unwrap();
             assert_eq!(json, format!("\"{}\"", u.symbol()));

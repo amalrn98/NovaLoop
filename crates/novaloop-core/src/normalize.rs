@@ -4,15 +4,16 @@
 //! stated procedure. Nothing is dropped silently: when a quantity cannot be
 //! reported, a note says why.
 //!
-//! Not yet reported: time of first peak and logarithmic decrement, which the
-//! prototype spec lists as outputs. Add them before Phase 1 is closed.
+//! The spec's "time of first peak" is reported as `time_of_max_abs_displacement`.
+//! Damping is reported through the spacing and ratio of successive peaks on the
+//! side of the initial displacement.
 
 use crate::baseline::Trajectory;
 use crate::units::{NamedQuantity, Unit};
 
 /// Identifier stored with normalized observations. Increment the number when
 /// the procedure changes.
-pub const NORMALIZER_ID: &str = "novaloop-core::normalize v1";
+pub const NORMALIZER_ID: &str = "novaloop-core::normalize v2";
 
 /// Fraction of |x0| defining the settling band (2 percent).
 pub const SETTLING_BAND_REL: f64 = 0.02;
@@ -35,6 +36,10 @@ fn push(out: &mut Vec<NamedQuantity>, name: &str, value: f64, unit: Unit) {
 /// - `final_displacement`, `final_velocity`: last sample.
 /// - `initial_energy`, `final_energy`, `energy_dissipated`: mechanical energy at the
 ///   first and last samples, and their difference (not clamped).
+/// - `peak_interval` and `log_decrement`: time between, and `ln` of the height
+///   ratio of, the first two peaks on the side of `x0` (the start counts as the
+///   first peak when the response moves away from it). Peak times and heights are
+///   refined with a parabola through three samples.
 /// - `settling_time`: the first sample time after which |x| stays within
 ///   `SETTLING_BAND_REL * |x0|` of equilibrium until the end of the run.
 pub fn normalize(traj: &Trajectory) -> Normalized {
@@ -94,10 +99,51 @@ pub fn normalize(traj: &Trajectory) -> Normalized {
         push(&mut obs, "settling_time", settle, Unit::Second);
     }
 
+    match same_side_peaks(traj) {
+        Some(p) if p.len() >= 2 && p[1].1 > 0.0 => {
+            push(&mut obs, "peak_interval", p[1].0 - p[0].0, Unit::Second);
+            push(&mut obs, "log_decrement", (p[0].1 / p[1].1).ln(), Unit::Dimensionless);
+        }
+        Some(_) => notes.push(
+            "peak_interval and log_decrement not reported: fewer than two peaks on the side of x0 within the run"
+                .to_string(),
+        ),
+        None => notes.push(
+            "peak_interval and log_decrement not reported: x0 is zero, so the side is undefined"
+                .to_string(),
+        ),
+    }
+
     Normalized {
         observations: obs,
         notes,
     }
+}
+
+/// Peaks `(time, height)` of the response on the side of `x0`, in time order.
+/// Returns `None` when `x0` is zero.
+fn same_side_peaks(traj: &Trajectory) -> Option<Vec<(f64, f64)>> {
+    let x0 = traj.system.x0_m;
+    if x0 == 0.0 {
+        return None;
+    }
+    let sign = x0.signum();
+    let y: Vec<f64> = traj.samples.iter().map(|s| sign * s.x_m).collect();
+    let dt = traj.config.dt_s;
+    let mut peaks = Vec::new();
+    if y.len() > 1 && y[1] < y[0] {
+        peaks.push((0.0, y[0]));
+    }
+    for i in 1..y.len().saturating_sub(1) {
+        if y[i] >= y[i - 1] && y[i] > y[i + 1] && y[i] > 0.0 {
+            let denom = y[i - 1] - 2.0 * y[i] + y[i + 1];
+            let off = 0.5 * (y[i - 1] - y[i + 1]) / denom;
+            let t = traj.samples[i].t_s + off * dt;
+            let h = y[i] - 0.25 * (y[i - 1] - y[i + 1]) * off;
+            peaks.push((t, h));
+        }
+    }
+    Some(peaks)
 }
 
 #[cfg(test)]
@@ -179,6 +225,44 @@ mod tests {
         assert!(traj.samples[idx - 1].x_m.abs() > band);
         // Envelope is about 0.1 * exp(-t), so settling is expected near ln(50) = 3.9 s.
         assert!((3.3..4.0).contains(&ts), "ts={ts}");
+    }
+
+    #[test]
+    fn damping_observations_match_the_analytical_values() {
+        let sys = baseline();
+        let n = norm(&sys, 1e-3, 5.0);
+        let zeta = sys.damping_ratio();
+        let wd = sys.damped_frequency_rad_per_s().unwrap();
+        let delta = 2.0 * std::f64::consts::PI * zeta / (1.0 - zeta * zeta).sqrt();
+        let period = 2.0 * std::f64::consts::PI / wd;
+        let (d, p) = (
+            get(&n, "log_decrement").unwrap(),
+            get(&n, "peak_interval").unwrap(),
+        );
+        assert!(((d - delta) / delta).abs() < 1e-4, "d={d} expected={delta}");
+        assert!(
+            ((p - period) / period).abs() < 1e-4,
+            "p={p} expected={period}"
+        );
+    }
+
+    #[test]
+    fn damping_observations_handle_a_negative_x0_and_missing_peaks() {
+        let neg = MassSpringDamper {
+            x0_m: -0.1,
+            ..baseline()
+        };
+        let (a, b) = (norm(&baseline(), 1e-3, 5.0), norm(&neg, 1e-3, 5.0));
+        assert_eq!(get(&a, "log_decrement"), get(&b, "log_decrement"));
+        let over = MassSpringDamper {
+            damping_n_s_per_m: 40.0,
+            ..baseline()
+        };
+        let n = norm(&over, 1e-3, 5.0);
+        assert!(get(&n, "log_decrement").is_none());
+        assert!(n.notes.iter().any(|s| s.contains("fewer than two peaks")));
+        let short = norm(&baseline(), 1e-3, 0.5);
+        assert!(get(&short, "log_decrement").is_none());
     }
 
     #[test]

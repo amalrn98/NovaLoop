@@ -66,8 +66,8 @@ This gives `wn = 10 rad/s` and `zeta = 0.1` (underdamped). Additional cases shou
 ## 5. Measurable outputs
 
 - Displacement and velocity time series
-- Peak displacement and time of first peak
-- Logarithmic decrement (underdamped case)
+- Peak displacement and its time (the largest |x|; for the baseline case this is the start)
+- Peak interval (time between the first two peaks on the side of x0) and logarithmic decrement, damped case only; not defined for the undamped case
 - Settling time (definition of tolerance band to be agreed, for example 2 percent of `x0`)
 - Total mechanical energy over time, and energy lost to the damper
 - Solver diagnostics: step size, step count, convergence or failure status
@@ -80,7 +80,7 @@ Thresholds below were adopted on 2026-12-03 under the working agreement (`docs/w
 
 1. A deterministic baseline run reproduces identical output from identical configuration.
 2. Displacement error against the analytical solution satisfies max |x_sim - x_ref| <= 1e-3 * |x0| over the run, for the baseline case and the other damping regimes.
-3. Measured damping ratio and damped frequency match the analytical values within a stated tolerance.
+3. For underdamped systems with damping, the measured logarithmic decrement and peak interval match the analytical values with relative error <= 1e-3 (adopted 2026-12-03 under the working agreement). The damping ratio and damped frequency follow from these two quantities.
 4. Energy behavior is consistent with the damping regime (monotone non-increasing for `c > 0`).
 5. Units are recorded for every quantity, and dimensionally inconsistent inputs are rejected.
 6. A failed or non-converged run is reported as a failure and not as a result.
