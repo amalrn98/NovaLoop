@@ -1,6 +1,6 @@
 # 0003: Language-model runtime and adapter interface
 
-Status: **Proposed**. No runtime is selected. The recommendation is below; the choice is the project owner's.
+Status: **Accepted**. Server process behind an OpenAI-compatible HTTP adapter (option A). llama.cpp's server is the first runtime. The model is not chosen.
 
 ## Problem
 
@@ -51,7 +51,7 @@ Ollama, vLLM, ONNX Runtime, in-process llama.cpp bindings, hosted APIs, and the 
 | Run-time shape | Two processes | One binary | One binary |
 | Main risk | Operating a second process; settings must be recorded | Fast-moving dependency; version check needed | Not assessed |
 
-## Recommendation (for the owner to accept or reject)
+## Recommendation (made before the decision)
 
 Option A. The adapter speaks the OpenAI-compatible chat API over HTTP and sends the proposal JSON schema for constrained decoding. The first runtime behind it is the llama.cpp server.
 
@@ -69,7 +69,16 @@ Choosing the model is a separate decision (0004), after the adapter works agains
 
 ## Outcome
 
-Not yet decided.
+**Decision:** Option A. The adapter (`crates/novaloop-llm`) speaks the OpenAI-compatible chat API over HTTP and sends the proposal JSON Schema as `response_format`. Selected by the project owner on 2026-12-03.
+
+**Consequences and trade-offs:**
+- The one new dependency is the `ureq` HTTP client (with TLS, so hosted endpoints stay possible).
+- The adapter was tested against a local mock server only: request shape, verbatim text, truncated replies, HTTP errors, malformed bodies, unreachable server and timeout. It has not been run against llama.cpp or any model. In particular, the nested `response_format.json_schema.schema` form follows the OpenAI API, and the llama.cpp server README also shows a flatter `schema` form. The first run against a real server must confirm which one it enforces.
+- Each call records the endpoint, temperature, seed, token limit and schema version, plus the model name and build fingerprint the server reports. The raw reply text is stored by the caller.
+- Output is not assumed to be bitwise reproducible. Traceability comes from the stored raw text and settings.
+- The API key, if any, is never stored in records or error messages.
+
+**Not decided by this record:** the model (decision 0004), prompt wording beyond the first version, and any use of a hosted model.
 
 ## Sources
 

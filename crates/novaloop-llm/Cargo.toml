@@ -1,0 +1,13 @@
+[package]
+name = "novaloop-llm"
+description = "OpenAI-compatible HTTP adapter for NovaLoop's LlmAdapter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+novaloop-core = { path = "../novaloop-core" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+ureq = "3"

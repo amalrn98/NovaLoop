@@ -24,10 +24,10 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | Feedback normalizer (units, diagnostics, derived observations) | Implemented and tested |
 | Experiment records (prediction, simulation, observation, validation kept separate; JSON round trip) | Implemented and tested |
 | Physics-engine adapter (MuJoCo) | Implemented for the mass-spring-damper and validated against the analytical solution ([decision 0002](docs/decisions/0002-physics-engine-selection.md)) |
-| LLM adapter | Not implemented. Model runtime is undecided |
+| LLM adapter | HTTP adapter for OpenAI-compatible servers implemented and tested against a mock server. Not yet run against a real model; the model is not chosen |
 | Orchestrator, 3D/spatial layer | Not implemented |
 
-The implementation language is Rust and the physics engine is MuJoCo. No LLM runtime or 3D framework has been selected.
+The implementation language is Rust and the physics engine is MuJoCo. The language model runs as a separate server behind an HTTP adapter; the model itself and a 3D framework have not been selected.
 
 ## How the loop works
 
@@ -104,7 +104,9 @@ crates/novaloop-core/     Rust library
   src/units.rs            Units and quantities
   src/normalize.rs        Feedback normalizer
   src/record.rs           Experiment records and JSON serialization
+  src/proposal.rs         LLM proposal schema, validation, adapter trait
 crates/novaloop-mujoco/   MuJoCo adapter (needs the MuJoCo C library)
+crates/novaloop-llm/      HTTP adapter for OpenAI-compatible LLM servers
 scripts/setup-mujoco.sh   Downloads and verifies the MuJoCo library
 docs/
   architecture.md         Components, data flow, interfaces
@@ -142,7 +144,7 @@ CI runs the last three commands plus the library setup on every push to `main` a
 |---|---|---|
 | 0 | Foundations: language, problem, schemas | Mostly done; engine and 3D framework comparison open |
 | 1 | Minimal physical loop without an LLM | Core items done; being closed out |
-| 2 | Language-model integration through a structured proposal interface | Not started |
+| 2 | Language-model integration through a structured proposal interface | In progress: proposal schema, validation and HTTP adapter done; orchestrator loop next |
 | 3 | World-model development | Not started |
 | 4 | Engineering workflows | Not started |
 | 5 | Scientific exploration | Not started |
@@ -157,8 +159,9 @@ Significant choices are written down as decision records in [docs/decisions](doc
 |---|---|---|
 | [0001](docs/decisions/0001-implementation-language.md) | Implementation language | Accepted: Rust |
 | [0002](docs/decisions/0002-physics-engine-selection.md) | Physics engine | Accepted: MuJoCo |
+| [0003](docs/decisions/0003-llm-runtime.md) | Language-model runtime | Accepted: server process over HTTP |
 
-Open questions include the 3D framework, the compact-LLM runtime, how state updates and identity mapping are represented, and what evidence is required before expanding to another physical domain. An unresolved option is not an adopted decision.
+Open questions include the model, the 3D framework, the compact-LLM runtime, how state updates and identity mapping are represented, and what evidence is required before expanding to another physical domain. An unresolved option is not an adopted decision.
 
 ## Contributing
 
