@@ -1,6 +1,6 @@
 # Handoff and Current State
 
-Read this first when picking the project up in a new session. It is kept short and updated whenever state changes. Last updated 2026-12-03.
+Read this first when picking the project up in a new session. It is kept short and updated whenever state changes. At the end of every working session, add an entry to the session log below in the same PR as that session's last change.
 
 ## What exists
 
@@ -40,3 +40,20 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 
 - GitHub pushes and pull request creation need a token the owner provides per session. Settings such as repository description and topics were blocked for the agent and were set by the owner.
 - Outbound network from the agent sandbox is limited to package registries and GitHub, so model downloads and real-model runs happen on the owner's machine.
+
+## Session log
+
+Newest first. One entry per working session: date, what was done (with PR numbers), what was verified, what was not, and what is left or waiting. Keep entries short and factual.
+
+### 2026-12-03 (session 1, continued)
+
+- Done: model research and decision 0004 (Qwen3-4B-Instruct-2507, provisional; PR #18). Handoff doc and Proposed decision 0005 (PR #19). Session log rule added (this PR).
+- Verified: the model license (`apache-2.0`) from the model card front matter. CI green on each merged PR.
+- Not verified: any real-model behavior. Benchmark figures in 0004 are the vendor's.
+- Waiting on owner: real-model run, review of the prototype spec, decision on 0005.
+
+### 2026-12-02 to 2026-12-03 (session 1, earlier)
+
+- Done: repository foundation, README and CONTRIBUTING, working agreement. Decisions 0001 (Rust), 0002 (MuJoCo, after Rapier and MuJoCo spikes), 0003 (HTTP model server). Core crate (units, world state, reference, baseline, normalizer, records), MuJoCo adapter, Phase 2 proposal schema and validation, HTTP adapter, orchestrator loop, runnable example and guide (PRs #8 to #17).
+- Verified: tests pass in CI (fmt, clippy, test) and against the analytical solution; MuJoCo adapter meets the stated tolerances; example run against a mock server reached the target in 3 iterations.
+- Not verified: any real language model.
