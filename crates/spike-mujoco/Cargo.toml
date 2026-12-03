@@ -1,0 +1,9 @@
+[package]
+name = "spike-mujoco"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+novaloop-core = { path = "../novaloop-core" }
+mujoco-rs = "7.2.0"

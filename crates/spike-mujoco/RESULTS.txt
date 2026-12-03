@@ -1,0 +1,22 @@
+tolerance on max|x error| = 1.0e-4 m (1e-3 * |x0|)
+solver                   dt   max|dx| (m)  logdec errinterval err
+rk4 baseline           1e-2      3.098e-7     9.95e-6     4.82e-5
+mujoco Euler           1e-2      3.759e-3     7.37e-3     3.38e-3
+mujoco implicitfast     1e-2      3.759e-3     7.37e-3     3.38e-3
+mujoco implicit        1e-2      3.759e-3     7.37e-3     3.38e-3
+mujoco RK4             1e-2      3.098e-7     9.95e-6     4.82e-5
+rk4 baseline           1e-3     3.077e-11     1.95e-8     1.57e-7
+mujoco Euler           1e-3      3.734e-4     5.28e-4     3.01e-4
+mujoco implicitfast     1e-3      3.734e-4     5.28e-4     3.01e-4
+mujoco implicit        1e-3      3.734e-4     5.28e-4     3.01e-4
+mujoco RK4             1e-3     3.077e-11     1.95e-8     1.57e-7
+rk4 baseline           1e-4     3.208e-15    8.26e-12     4.87e-9
+mujoco Euler           1e-4      3.731e-5     5.07e-5     2.97e-5
+mujoco implicitfast     1e-4      3.731e-5     5.07e-5     2.97e-5
+mujoco implicit        1e-4      3.731e-5     5.07e-5     2.97e-5
+mujoco RK4             1e-4     3.230e-15    8.26e-12     4.87e-9
+
+mass 2 kg, same wn and zeta, dt=1e-3
+mujoco RK4             1e-3     3.077e-11     1.95e-8     1.57e-7
+bitwise identical repeat run: true
+20000 steps wall time: mujoco RK4 51.008939ms, rk4 baseline 974.134µs
