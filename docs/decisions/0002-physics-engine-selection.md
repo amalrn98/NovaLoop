@@ -1,6 +1,6 @@
 # 0002: Physics engine selection
 
-Status: **Proposed**. No engine is selected. Research findings and a proposed next step are below; the choice is the project owner's.
+Status: **Accepted**. MuJoCo, behind the physics adapter interface. Rapier is the recorded fallback.
 
 ## Problem
 
@@ -113,13 +113,11 @@ Other measurements:
 | License | Apache-2.0 | Apache-2.0 (library and, per its documentation, the binding is MIT OR Apache-2.0) |
 | Main risk | Numerical damping from the implicit solver | C dependency in CI and for contributors; binding maintenance not assessed |
 
-## Recommendation (for the owner to accept or reject)
+## Recommendation (made before the decision)
 
 On this one problem, MuJoCo fits better: it is more accurate at a given step, about five times faster per step, and its Apache-licensed library is verified. That also matches the owner's stated aim of keeping compute and resources low (decision 0001). The cost is a C library to ship and set up in CI, which the all-Rust Rapier option avoids. Rapier is the stronger choice if keeping the build pure Rust matters more than accuracy on damped dynamics.
 
 Neither spike tested 3D contact, which is likely to matter more later. A reasonable path is to adopt one engine behind the physics adapter interface, keep the RK4 baseline as the reference, and revisit the choice when the first contact-based problem is specified.
-
-Adding an engine as a dependency of the main branch needs the owner's agreement (see `docs/working-agreement.md`).
 
 ## Sources
 
@@ -133,4 +131,16 @@ Adding an engine as a dependency of the main branch needs the owner's agreement 
 
 ## Outcome
 
-Not yet decided.
+**Decision:** MuJoCo is the physics engine for the first prototype, used through the `mujoco-rs` binding behind the physics adapter. Selected by the project owner on 2026-12-03, after reviewing the spike results.
+
+**Rationale (stated by the owner):** The owner prefers to carry a C dependency over working with the small steps, many solver iterations and numerical damping that Rapier needed for the same accuracy. This is consistent with the project aim of low compute and resource use (decision 0001) and with the spike measurements: MuJoCo was more accurate per step and about five times faster per step on this problem.
+
+**Consequences and trade-offs:**
+- The MuJoCo C library (3.17.0, Apache-2.0) is a build and run dependency of `crates/novaloop-mujoco`. `scripts/setup-mujoco.sh` downloads it and checks its SHA-256. CI uses the same script.
+- The workspace default members are the core crate only, so `cargo test` needs no C library. `cargo test --workspace` includes the adapter.
+- Only the RK4 integrator met the acceptance tolerances at dt = 1e-3, so it is the adapter default. The other integrators are first order in dt on this problem.
+- The adapter reports MuJoCo warnings and non-finite states as failed runs.
+- Rapier remains a fallback. The spike is on branch `spike/rapier`. Its numerical damping and mass-dependent default motor model are recorded above.
+- Linux x86_64 is the only platform covered by the setup script and CI.
+
+**Not decided by this record:** the 3D scene and rendering framework, the compact-LLM runtime, behaviour for contact-rich or multi-body problems (not yet tested), cross-platform determinism.

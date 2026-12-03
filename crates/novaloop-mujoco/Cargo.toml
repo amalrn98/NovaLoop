@@ -1,0 +1,13 @@
+[package]
+name = "novaloop-mujoco"
+description = "MuJoCo physics adapter for NovaLoop (mass-spring-damper first)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+novaloop-core = { path = "../novaloop-core" }
+# Requires the MuJoCo C library: set MUJOCO_DYNAMIC_LINK_DIR (scripts/setup-mujoco.sh).
+mujoco-rs = "=7.2.0"

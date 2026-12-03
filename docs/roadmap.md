@@ -9,18 +9,19 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 - [x] Define prediction, simulation result, and experimental observation as separate evidence categories.
 - [ ] Agree on the first prototype problem and acceptance criteria.
 - [x] Select initial implementation language (Rust, see `docs/decisions/0001-implementation-language.md`). Development environment details remain to be documented.
-- [ ] Compare candidate physics engines and 3D frameworks against the prototype requirements.
+- [x] Compare candidate physics engines against the prototype requirements (Rapier and MuJoCo; MuJoCo selected, see `docs/decisions/0002-physics-engine-selection.md`).
+- [ ] Compare candidate 3D frameworks.
 
 **Exit criterion:** A documented, bounded prototype specification with measurable success criteria.
 
 ## Phase 1: Minimal physical loop
 
 - [x] Implement a small, explicit world-state schema (`novaloop-core::world` and `units`; mass-spring-damper only, not the Phase 3 world model).
-- [ ] Implement a physics-engine adapter for one selected engine.
-- [x] Run a deterministic baseline simulation without an LLM (fixed-step RK4 in `novaloop-core::baseline`, mass-spring-damper only; no physics engine yet).
-- [x] Normalize simulation outputs into structured observations (`novaloop-core::normalize`; time of first peak and logarithmic decrement still to add).
+- [x] Implement a physics-engine adapter for one selected engine (`crates/novaloop-mujoco`, MuJoCo, mass-spring-damper only).
+- [x] Run a deterministic baseline simulation without an LLM (fixed-step RK4 in `novaloop-core::baseline`, mass-spring-damper only; the reference for engine adapters).
+- [x] Normalize simulation outputs into structured observations (`novaloop-core::normalize`).
 - [x] Store complete experiment configurations and results (`novaloop-core::record`, JSON).
-- [x] Validate results against an analytical solution (RK4 baseline, mass-spring-damper only: displacement, logarithmic decrement, peak interval; see `novaloop-core::record::Validation`). Any engine adapter still needs the same validation.
+- [x] Validate results against an analytical solution (RK4 baseline, mass-spring-damper only: displacement, logarithmic decrement, peak interval; see `novaloop-core::record::Validation`). The MuJoCo adapter is validated the same way (RK4 integrator, all damping regimes).
 
 **Exit criterion:** Reproducible simulation runs with validated inputs, outputs, units, and error reporting.
 

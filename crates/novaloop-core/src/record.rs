@@ -165,6 +165,22 @@ impl SimulationRun {
         config: SimConfig,
         result: Result<Trajectory, SimError>,
     ) -> SimulationRun {
+        SimulationRun::from_result_with_engine(
+            EngineInfo::baseline_rk4(),
+            world_state_version,
+            config,
+            result,
+        )
+    }
+
+    /// Store the result of a run by any engine, including a failure. The
+    /// error is stored as its display text.
+    pub fn from_result_with_engine<E: std::fmt::Display>(
+        engine: EngineInfo,
+        world_state_version: u64,
+        config: SimConfig,
+        result: Result<Trajectory, E>,
+    ) -> SimulationRun {
         let outcome = match result {
             Ok(traj) => {
                 let n = normalize(&traj);
@@ -185,7 +201,7 @@ impl SimulationRun {
             },
         };
         SimulationRun {
-            engine: EngineInfo::baseline_rk4(),
+            engine,
             config,
             world_state_version,
             outcome,
