@@ -14,7 +14,7 @@
 
 use crate::baseline::{
     compare_to_reference, run, Diagnostics, SimConfig, SimError, Trajectory,
-    SPEC_DISPLACEMENT_TOLERANCE_REL,
+    SPEC_DAMPING_TOLERANCE_REL, SPEC_DISPLACEMENT_TOLERANCE_REL,
 };
 use crate::normalize::{normalize, NORMALIZER_ID};
 use crate::reference::ParamError;
@@ -238,6 +238,58 @@ impl Validation {
     }
 }
 
+impl Validation {
+    /// Compare the measured logarithmic decrement and peak interval with the
+    /// analytical values, as relative errors against the spec tolerance.
+    /// Returns an empty list when the system is not underdamped, is undamped
+    /// (the expected decrement is zero, so a relative error is undefined), or
+    /// the observations are not available (the normalizer's notes say why).
+    pub fn damping_vs_reference(traj: &Trajectory) -> Result<Vec<Validation>, ParamError> {
+        traj.system.validate()?;
+        let Some(wd) = traj.system.damped_frequency_rad_per_s() else {
+            return Ok(vec![]);
+        };
+        let zeta = traj.system.damping_ratio();
+        if zeta == 0.0 {
+            return Ok(vec![]);
+        }
+        let pi2 = 2.0 * std::f64::consts::PI;
+        let norm = normalize(traj);
+        let get = |name: &str| {
+            norm.observations
+                .iter()
+                .find(|o| o.name == name)
+                .map(|o| o.quantity.value)
+        };
+        let mut out = Vec::new();
+        for (name, metric, expected) in [
+            (
+                "log_decrement",
+                "log_decrement_relative_error",
+                pi2 * zeta / (1.0 - zeta * zeta).sqrt(),
+            ),
+            ("peak_interval", "peak_interval_relative_error", pi2 / wd),
+        ] {
+            let Some(measured) = get(name) else { continue };
+            let err = ((measured - expected) / expected).abs();
+            out.push(Validation {
+                reference: format!(
+                    "analytical underdamped response (novaloop-core::reference): {name} = {expected:e}"
+                ),
+                metric: metric.to_string(),
+                value: Quantity { value: err, unit: Unit::Dimensionless },
+                threshold: Quantity {
+                    value: SPEC_DAMPING_TOLERANCE_REL,
+                    unit: Unit::Dimensionless,
+                },
+                passed: err <= SPEC_DAMPING_TOLERANCE_REL,
+                scope: "validates the integrator's damping behavior for this system and configuration only; says nothing about whether the model matches a physical system".to_string(),
+            });
+        }
+        Ok(out)
+    }
+}
+
 impl ExperimentRecord {
     pub fn new(record_id: &str, objective: &str, initial_world_state: WorldState) -> Self {
         ExperimentRecord {
@@ -391,6 +443,53 @@ mod tests {
         let back = ExperimentRecord::from_json(&json).unwrap();
         // Exact equality of every f64 depends on serde_json's float_roundtrip feature.
         assert_eq!(back, rec);
+    }
+
+    /// Phase 1 end to end, with no LLM: for each damping regime, build the world
+    /// state, run the baseline, validate against the analytical reference, store
+    /// a record, reload it, and check that the stored validations hold.
+    #[test]
+    fn phase1_end_to_end_across_damping_regimes() {
+        for (c, expect_damping_validations) in [(0.0, 0), (2.0, 2), (20.0, 0), (40.0, 0)] {
+            let sys = MassSpringDamper {
+                damping_n_s_per_m: c,
+                v0_m_per_s: 0.3,
+                ..baseline()
+            };
+            let world = WorldState::from_mass_spring_damper(&sys, 0);
+            let traj = run(&world.to_mass_spring_damper().unwrap(), &cfg()).unwrap();
+            let mut rec =
+                ExperimentRecord::new(&format!("e2e-c{c}"), "Phase 1 end to end", world.clone());
+            rec.simulation_runs
+                .push(SimulationRun::from_baseline(&world, &cfg()));
+            rec.validations
+                .push(Validation::displacement_vs_reference(&traj).unwrap());
+            let damping = Validation::damping_vs_reference(&traj).unwrap();
+            assert_eq!(damping.len(), expect_damping_validations, "c={c}");
+            rec.validations.extend(damping);
+            let back = ExperimentRecord::from_json(&rec.to_json().unwrap()).unwrap();
+            assert_eq!(back, rec, "c={c}");
+            assert!(
+                back.validations.iter().all(|v| v.passed),
+                "c={c}: {:?}",
+                back.validations
+            );
+        }
+    }
+
+    #[test]
+    fn damping_validation_flags_a_wrong_integrator_setting() {
+        // A coarse step makes the measured damping drift from the reference.
+        let coarse = SimConfig {
+            dt_s: 0.05,
+            t_end_s: 5.0,
+        };
+        let traj = run(&baseline(), &coarse).unwrap();
+        let v = Validation::damping_vs_reference(&traj).unwrap();
+        assert_eq!(v.len(), 2);
+        assert!(v.iter().any(|x| !x.passed), "{v:?}");
+        let units_ok = v.iter().all(|x| x.value.unit == Unit::Dimensionless);
+        assert!(units_ok);
     }
 
     #[test]

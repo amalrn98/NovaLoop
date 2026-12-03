@@ -17,6 +17,10 @@ pub const MAX_STEPS: usize = 10_000_000;
 /// criteria in `docs/prototype-spec.md`.
 pub const SPEC_DISPLACEMENT_TOLERANCE_REL: f64 = 1e-3;
 
+/// Maximum allowed relative error of the measured logarithmic decrement and
+/// peak interval, from the acceptance criteria in `docs/prototype-spec.md`.
+pub const SPEC_DAMPING_TOLERANCE_REL: f64 = 1e-3;
+
 /// Integration settings. These are recorded with every trajectory.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SimConfig {
