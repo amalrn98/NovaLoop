@@ -10,7 +10,7 @@ NovaLoop talks to any server that offers `POST /v1/chat/completions`. The first 
 llama serve -hf <huggingface model repository in GGUF format>
 ```
 
-Older builds name the program `llama-server` and take `-m <file.gguf>`. Check the README of the version you installed. Choosing the model is decision 0004 and is open. Any small instruction-tuned model that supports JSON output is a reasonable first try. Check the model's license before relying on it.
+Older builds name the program `llama-server` and take `-m <file.gguf>`. Check the README of the version you installed. The first model is Qwen3-4B-Instruct-2507 (decision 0004). Any other small instruction-tuned model that supports JSON output also works. Check a model's license before relying on it.
 
 Note the address the server prints (llama.cpp's default is port 8080).
 
