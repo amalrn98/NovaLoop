@@ -87,7 +87,9 @@ Thresholds below were adopted on 2026-12-03 under the working agreement (`docs/w
 
 ### Phase 2 (with LLM)
 
-Candidate bounded task, to be confirmed: given `m` and `k`, the LLM proposes a value of `c` to meet a stated settling-time target, receives validated simulation feedback, and revises. Success means the final proposal meets the target within tolerance, every iteration is recorded, and the LLM's stated prediction is stored separately from the simulation result.
+Bounded task (implemented in `novaloop-core::orchestrator`): given `m` and `k`, the LLM proposes a value of `c` to meet a stated settling-time target, receives validated simulation feedback, and revises. Only damping may change, within 0 to 200 N s/m; at most 50 requests per run (default task: 10). Reference task in the tests: m = 1 kg, k = 100 N/m, target 1.4 s within 5 percent.
+
+Note: with the 2 percent band, settling time is a step function of `c`, not a smooth one. It jumps when a peak of the oscillation crosses the band (for this system between c = 4.75 and 5.0 it falls from 1.66 s to 1.41 s). A target can therefore fall in a gap that no value of `c` reaches. The task fails in that case and the record says so. Success means the final proposal meets the target within tolerance, every iteration is recorded, and the LLM's stated prediction is stored separately from the simulation result.
 
 ## 7. Out of scope
 

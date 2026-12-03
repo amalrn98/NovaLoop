@@ -17,6 +17,7 @@ use crate::baseline::{
     SPEC_DAMPING_TOLERANCE_REL, SPEC_DISPLACEMENT_TOLERANCE_REL,
 };
 use crate::normalize::{normalize, NORMALIZER_ID};
+use crate::proposal::{ModelInfo, Proposal};
 use crate::reference::ParamError;
 use crate::units::{NamedQuantity, Quantity, Unit};
 use crate::world::{WorldError, WorldState};
@@ -110,11 +111,54 @@ pub struct ExperimentRecord {
     pub objective: String,
     pub hypothesis: Option<String>,
     pub initial_world_state: WorldState,
+    /// World states derived from the initial one by accepted proposals, in
+    /// order. Each names its parent. Absent in records written before
+    /// proposals existed, which read as empty.
+    #[serde(default)]
+    pub world_states: Vec<WorldState>,
+    /// One entry per request to the language model, in order, including
+    /// failed and rejected ones. Absent in older records, which read as empty.
+    #[serde(default)]
+    pub iterations: Vec<IterationRecord>,
     pub predictions: Vec<Prediction>,
     pub simulation_runs: Vec<SimulationRun>,
     pub experimental_observations: Vec<ExperimentalObservation>,
     pub validations: Vec<Validation>,
     pub stopping_reason: Option<String>,
+}
+
+/// What happened to one request to the language model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IterationRecord {
+    /// Starts at 1 and increases by 1.
+    pub iteration: u32,
+    pub model: ModelInfo,
+    /// The model's text exactly as received. `None` if no text was returned.
+    pub raw_output: Option<String>,
+    pub outcome: IterationOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status")]
+pub enum IterationOutcome {
+    /// The model could not be reached or returned no usable reply.
+    ModelError { error: String },
+    /// The text is not a well-formed proposal.
+    Unparseable { error: String },
+    /// A proposal that failed validation. It was not simulated.
+    Rejected { reasons: Vec<String> },
+    /// The proposal was accepted, applied and simulated.
+    Simulated {
+        proposal: Proposal,
+        /// Version of the world state the proposal produced (in `world_states`).
+        world_state_version: u64,
+        /// Index into `predictions` of the model's expectations.
+        prediction_index: usize,
+        /// Index into `simulation_runs` of the run of that state.
+        simulation_run_index: usize,
+        /// Whether the task's success criterion was met by this run.
+        target_met: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -314,6 +358,8 @@ impl ExperimentRecord {
             objective: objective.to_string(),
             hypothesis: None,
             initial_world_state,
+            world_states: vec![],
+            iterations: vec![],
             predictions: vec![],
             simulation_runs: vec![],
             experimental_observations: vec![],
@@ -348,11 +394,58 @@ impl ExperimentRecord {
             }
             check_named("experimental observation", &o.quantities)?;
         }
+        let mut known_versions = vec![self.initial_world_state.state_version];
+        for w in &self.world_states {
+            w.validate()?;
+            match w.parent_state_version {
+                Some(p) if known_versions.contains(&p) => {}
+                _ => {
+                    return invalid(
+                        "a derived world state does not name an earlier state as its parent",
+                    )
+                }
+            }
+            if known_versions.contains(&w.state_version) {
+                return invalid(format!("duplicate world state version {}", w.state_version));
+            }
+            known_versions.push(w.state_version);
+        }
+        for (n, it) in self.iterations.iter().enumerate() {
+            if it.iteration as usize != n + 1 {
+                return invalid("iterations are not numbered 1, 2, 3, ...");
+            }
+            if let IterationOutcome::Simulated {
+                world_state_version,
+                prediction_index,
+                simulation_run_index,
+                ..
+            } = &it.outcome
+            {
+                if !self
+                    .world_states
+                    .iter()
+                    .any(|w| w.state_version == *world_state_version)
+                {
+                    return invalid("iteration refers to a world state that is not in the record");
+                }
+                if *prediction_index >= self.predictions.len() {
+                    return invalid("iteration refers to a prediction that is not in the record");
+                }
+                match self.simulation_runs.get(*simulation_run_index) {
+                    Some(r) if r.world_state_version == *world_state_version => {}
+                    _ => {
+                        return invalid(
+                            "iteration refers to a missing or mismatched simulation run",
+                        )
+                    }
+                }
+            }
+        }
         for run in &self.simulation_runs {
-            if run.world_state_version != self.initial_world_state.state_version {
+            if !known_versions.contains(&run.world_state_version) {
                 return invalid(format!(
-                    "run refers to world state version {}, record holds version {}",
-                    run.world_state_version, self.initial_world_state.state_version
+                    "run refers to world state version {}, which is not in the record",
+                    run.world_state_version
                 ));
             }
             if let RunOutcome::Completed {

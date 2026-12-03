@@ -464,4 +464,84 @@ mod tests {
         let body = HttpLlm::new(cfg).request_body(&request());
         assert!(body.get("seed").is_none());
     }
+
+    #[test]
+    fn full_loop_over_http_against_a_mock_server() {
+        use novaloop_core::orchestrator::{run_settling_task, BaselineSimulator, SettlingTask};
+        use novaloop_core::record::IterationOutcome;
+
+        let w = world();
+        let text = |c: f64| {
+            let mut v: Value = serde_json::from_str(&good_text()).unwrap();
+            v["changes"][0]["value"] = json!(c);
+            v.to_string()
+        };
+        // unparseable reply, then an out-of-range proposal, then two good ones
+        let replies = [
+            "I think damping should go up.".to_string(),
+            text(900.0),
+            text(3.0),
+            text(5.25),
+        ];
+        let (url, rx) = serve(
+            replies
+                .iter()
+                .map(|t| Canned {
+                    status: 200,
+                    body: Some(completion(t, "stop")),
+                })
+                .collect(),
+        );
+        let task = SettlingTask {
+            target_settling_time_s: 1.4,
+            tolerance_rel: 0.05,
+            max_iterations: 6,
+            sim: novaloop_core::baseline::SimConfig {
+                dt_s: 1e-3,
+                t_end_s: 10.0,
+            },
+            limits: Limits::damping_only(),
+        };
+        let mut llm = HttpLlm::new(HttpConfig::local(&url, "test-model"));
+        let record =
+            run_settling_task(&mut llm, &BaselineSimulator, w, &task, "http-loop").unwrap();
+
+        assert_eq!(record.iterations.len(), 4);
+        assert!(matches!(
+            record.iterations[0].outcome,
+            IterationOutcome::Unparseable { .. }
+        ));
+        assert!(matches!(
+            record.iterations[1].outcome,
+            IterationOutcome::Rejected { .. }
+        ));
+        assert!(matches!(
+            record.iterations[3].outcome,
+            IterationOutcome::Simulated {
+                target_met: true,
+                ..
+            }
+        ));
+        // raw text is kept exactly as the server sent it
+        assert_eq!(
+            record.iterations[0].raw_output.as_deref(),
+            Some(replies[0].as_str())
+        );
+        // the model identity reported by the server is stored with the iteration
+        assert_eq!(
+            record.iterations[3].model.version,
+            "test-model.gguf (server build b1234)"
+        );
+        // the 4th request carried the three earlier outcomes as feedback
+        let mut last = None;
+        while let Ok(c) = rx.try_recv() {
+            last = Some(c);
+        }
+        let body: Value = serde_json::from_str(&last.unwrap().body).unwrap();
+        let user: Value =
+            serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(user["feedback"].as_array().unwrap().len(), 3);
+        assert_eq!(user["feedback"][2]["outcome"]["status"], "Simulated");
+        record.to_json().unwrap();
+    }
 }
