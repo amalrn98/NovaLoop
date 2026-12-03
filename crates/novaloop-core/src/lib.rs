@@ -7,6 +7,7 @@
 pub mod baseline;
 pub mod design;
 pub mod graph;
+pub mod graph_link;
 pub mod hypothesis;
 pub mod normalize;
 pub mod orchestrator;

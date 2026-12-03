@@ -7,10 +7,10 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 - [x] Establish project purpose and initial architecture.
 - [x] Define the distinction between world representation and physics simulation.
 - [x] Define prediction, simulation result, and experimental observation as separate evidence categories.
-- [ ] Agree on the first prototype problem and acceptance criteria.
+- [x] Agree on the first prototype problem and acceptance criteria (`docs/prototype-spec.md`, accepted by the owner 2026-12-03).
 - [x] Select initial implementation language (Rust, see `docs/decisions/0001-implementation-language.md`). Development environment details remain to be documented.
 - [x] Compare candidate physics engines against the prototype requirements (Rapier and MuJoCo; MuJoCo selected, see `docs/decisions/0002-physics-engine-selection.md`).
-- [ ] Compare candidate 3D frameworks.
+- [x] Compare candidate 3D frameworks. Closed without a comparison: the owner chose MuJoCo-only scene linkage in decision 0005, so no separate framework is needed. Reopen if a feature needs scene capabilities MuJoCo lacks.
 
 **Exit criterion:** A documented, bounded prototype specification with measurable success criteria.
 

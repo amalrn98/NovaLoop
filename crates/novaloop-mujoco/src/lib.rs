@@ -509,4 +509,153 @@ mod tests {
             run.outcome
         );
     }
+
+    fn graph_for(c: f64) -> novaloop_core::graph::WorldGraph {
+        novaloop_core::graph::WorldGraph::from_mass_spring_damper(&system(c), 1, "test", "mujoco")
+    }
+
+    /// Phase 4 on MuJoCo: the reference problem gives the same answer as the RK4 baseline.
+    #[test]
+    fn design_optimizer_agrees_between_mujoco_and_the_baseline() {
+        use novaloop_core::design::*;
+        use novaloop_core::graph::Schema;
+        use novaloop_core::orchestrator::BaselineSimulator;
+        let problem = DesignProblem {
+            base: graph_for(2.0),
+            schema: Schema::mass_spring_damper(),
+            variables: vec![DesignVariable {
+                entity: "damper".into(),
+                property: "damping".into(),
+                unit: Unit::NewtonSecondPerMetre,
+                min: 0.0,
+                max: 20.0,
+                scale: Scale::Linear,
+            }],
+            constraints: vec![Constraint {
+                observation: "settling_time".into(),
+                unit: Unit::Second,
+                comparison: Comparison::AtMost,
+                limit: 2.0,
+            }],
+            objective: Objective::MinimizeVariable {
+                entity: "damper".into(),
+                property: "damping".into(),
+            },
+            sim: cfg(1e-3),
+        };
+        let mj = problem
+            .optimize_1d(&MujocoSimulator::default(), 41, 30)
+            .unwrap();
+        let base = problem.optimize_1d(&BaselineSimulator, 41, 30).unwrap();
+        assert!(mj.best.feasible && base.best.feasible);
+        assert!(
+            (mj.best.values[0] - base.best.values[0]).abs() < 0.02,
+            "mujoco {} vs baseline {}",
+            mj.best.values[0],
+            base.best.values[0]
+        );
+    }
+
+    /// Phase 5 on MuJoCo: predictions match the baseline and the experiment ranking is the same.
+    #[test]
+    fn hypothesis_predictions_agree_between_mujoco_and_the_baseline() {
+        use novaloop_core::graph::Schema;
+        use novaloop_core::hypothesis::*;
+        use novaloop_core::orchestrator::BaselineSimulator;
+        let hyp = |id: &str, c: f64| Hypothesis {
+            id: id.into(),
+            statement: format!("damping is {c}"),
+            assumptions: vec!["viscous damping".into()],
+            settings: vec![Setting {
+                entity: "damper".into(),
+                property: "damping".into(),
+                unit: Unit::NewtonSecondPerMetre,
+                value: c,
+                sigma: Some(0.1),
+            }],
+        };
+        let exp = |id: &str, obs: &str, unit, sigma| Experiment {
+            id: id.into(),
+            description: "release from rest".into(),
+            initial_displacement_m: Some(0.1),
+            initial_velocity_m_per_s: Some(0.0),
+            observable: obs.into(),
+            unit,
+            measurement_sigma: sigma,
+        };
+        let hyps = [hyp("c2", 2.0), hyp("c4", 4.0), hyp("c8", 8.0)];
+        let exps = [
+            exp("decrement", "log_decrement", Unit::Dimensionless, 0.02),
+            exp("final_x", "final_displacement", Unit::Metre, 0.001),
+        ];
+        let s = Schema::mass_spring_damper();
+        let g = graph_for(1.0);
+        let mj = rank_experiments(
+            &g,
+            &s,
+            &hyps,
+            &exps,
+            &MujocoSimulator::default(),
+            &cfg(1e-3),
+        )
+        .unwrap();
+        let bl = rank_experiments(&g, &s, &hyps, &exps, &BaselineSimulator, &cfg(1e-3)).unwrap();
+        assert_eq!(mj.0[0].experiment_id, "decrement");
+        assert_eq!(
+            mj.0.iter().map(|x| &x.experiment_id).collect::<Vec<_>>(),
+            bl.0.iter().map(|x| &x.experiment_id).collect::<Vec<_>>()
+        );
+        for (a, b) in mj.0[0].predictions.iter().zip(&bl.0[0].predictions) {
+            assert!((a.value.value - b.value.value).abs() < 1e-3 * b.value.value.abs());
+            assert!((a.sigma - b.sigma).abs() < 1e-2 * b.sigma.abs() + 1e-9);
+        }
+    }
+
+    /// The record of a MuJoCo run replays into the world graph without divergence.
+    #[test]
+    fn mujoco_record_replays_into_the_graph() {
+        use novaloop_core::graph::Schema;
+        use novaloop_core::graph_link::replay_into_graph;
+        use novaloop_core::orchestrator::{run_settling_task, SettlingTask};
+        use novaloop_core::proposal::{
+            Limits, Parameter, ParameterChange, Proposal, ScriptedAdapter, PROPOSAL_SCHEMA_VERSION,
+        };
+        let reply = |c: f64| {
+            serde_json::to_string(&Proposal {
+                schema_version: PROPOSAL_SCHEMA_VERSION,
+                changes: vec![ParameterChange {
+                    entity_id: "damper".into(),
+                    parameter: Parameter::Damping,
+                    value: c,
+                    unit: Unit::NewtonSecondPerMetre,
+                }],
+                rationale: "try".into(),
+                assumptions: vec![],
+                predicted: vec![],
+                reject_if: vec![],
+            })
+            .unwrap()
+        };
+        let task = SettlingTask {
+            target_settling_time_s: 1.4,
+            tolerance_rel: 0.05,
+            max_iterations: 5,
+            sim: cfg(1e-3),
+            limits: Limits::damping_only(),
+        };
+        let mut llm = ScriptedAdapter::new(vec![reply(3.0), reply(5.25)]);
+        let record = run_settling_task(
+            &mut llm,
+            &MujocoSimulator::default(),
+            WorldState::from_mass_spring_damper(&system(2.0), 1),
+            &task,
+            "mj-link",
+        )
+        .unwrap();
+        let h = replay_into_graph(&graph_for(2.0), &Schema::mass_spring_damper(), &record).unwrap();
+        assert_eq!(h.steps().len(), 2);
+        assert!(h.current().entities["mass"]
+            .properties
+            .contains_key("settling_time"));
+    }
 }
