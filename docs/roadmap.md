@@ -51,7 +51,7 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 - [x] Define design variables, constraints, and objective functions (`novaloop-core::design`: bounded graph parameters, limits on simulated observations, minimize, maximize, target, or minimize a variable).
 - [x] Add parameter sweeps and controlled experiment generation (`sweep_grid`: deterministic full-factorial grid, linear or log spacing, capped at 10,000 evaluations).
 - [x] Compare candidate designs using explicit metrics (`rank` and `comparison`: feasibility, then score, with per-constraint margins).
-- [x] Add optimization methods where justified (`optimize_1d`: grid then golden-section for one variable; no global-optimum proof; other methods not added because no reference problem needs them yet).
+- [x] Add optimization methods where justified (`optimize_1d`: grid then golden-section for one variable; `optimize_coordinate`: the same line search one variable at a time for several variables, checked on a two-variable target problem against the closed form; neither proves a global optimum).
 - [x] Test against reference engineering problems (two problems on the mass-spring-damper, checked against scans of the closed-form solution: smallest damping that settles within 2.0 s, and fastest settling over a damping range; baseline simulator only).
 
 **Exit criterion:** A documented engineering task can be solved or improved with reproducible evidence.

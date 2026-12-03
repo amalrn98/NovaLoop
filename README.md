@@ -14,6 +14,8 @@ The project has two connected aims:
 
 ## Status
 
+NovaLoop is public and open source under the Apache License 2.0. It is an early research prototype: the full pipeline is built and tested on one small system (a mass-spring-damper) with mock and simulated inputs. No real language model has been run yet, and no empirical data has been used. Treat results as simulation results, not validated findings.
+
 NovaLoop is at an early prototype stage. What exists and what does not:
 
 | Area | State |
@@ -27,10 +29,10 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | LLM adapter | HTTP adapter for OpenAI-compatible servers implemented and tested against a mock server. Not yet run against a real model; the model is not chosen |
 | Orchestrator for the bounded Phase 2 task (choose damping to reach a settling time) | Implemented and tested with a stub and scripted replies. Not yet run with a real model |
 | World model (schema-checked property graph with provenance, versioned history, simulator bindings, consistency check) | Implemented and tested for the mass-spring-damper ([decision 0005](docs/decisions/0005-world-model-representation.md)) |
-| Engineering workflows (design variables, constraints, sweeps, ranking, 1-D optimizer) | Implemented and tested against closed-form reference problems, baseline simulator only |
+| Engineering workflows (design variables, constraints, sweeps, ranking, 1-D and coordinate-search optimizers) | Implemented and tested against closed-form reference problems on the baseline simulator; the 1-D problem is also checked on MuJoCo |
 | Scientific exploration (hypotheses, predictions with uncertainty, discriminating experiments, evidence-labeled comparison) | Implemented and tested on simulated data only; no empirical data has been used |
 | 3D/spatial layer | No separate layer; scene objects are MuJoCo bodies and joints |
-| Link between the model-loop record and the world graph | `graph_link::replay_into_graph` rebuilds a record's history as graph versions and checks it against the record at every step. The loop itself still runs on the Phase 1 world state |
+| Link between the model-loop record and the world graph | `graph_link::run_settling_task_on_graph` takes a graph, runs the loop, and returns the record with a graph history checked against it at every step. The loop itself still runs on the Phase 1 world state |
 
 To try a real model, see [docs/running-with-a-model.md](docs/running-with-a-model.md).
 

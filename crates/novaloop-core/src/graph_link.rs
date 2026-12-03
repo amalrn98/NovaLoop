@@ -13,9 +13,11 @@
 //! state and add no graph version; they stay visible in the record.
 
 use crate::graph::{
-    apply, observation_transitions, GraphHistory, GraphIssue, ObservationMap, Provenance, Schema,
-    Transition, WorldGraph,
+    apply, observation_transitions, GraphConversionError, GraphHistory, GraphIssue, ObservationMap,
+    Provenance, Schema, Transition, WorldGraph,
 };
+use crate::orchestrator::{run_settling_task, SettlingTask, Simulator, TaskError};
+use crate::proposal::LlmAdapter;
 use crate::record::{ExperimentRecord, IterationOutcome, RunOutcome};
 use crate::units::{Quantity, Unit};
 use std::fmt;
@@ -173,6 +175,48 @@ pub fn replay_into_graph(
     Ok(history)
 }
 
+/// Failure of [`run_settling_task_on_graph`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum GraphTaskError {
+    /// The starting graph could not be turned into a world state.
+    Graph(GraphConversionError),
+    Task(TaskError),
+    /// The finished record does not match the graph history built from it.
+    Replay(ReplayError),
+}
+
+impl fmt::Display for GraphTaskError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GraphTaskError::Graph(e) => write!(f, "{e}"),
+            GraphTaskError::Task(e) => write!(f, "{e}"),
+            GraphTaskError::Replay(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for GraphTaskError {}
+
+/// Run the settling-time loop starting from a world graph and return the
+/// record together with the graph history it produced. The history is built
+/// from the finished record and checked against it, so a successful return
+/// means the graph and the record agree at every accepted step. The loop
+/// itself still runs on the Phase 1 world state.
+pub fn run_settling_task_on_graph(
+    llm: &mut dyn LlmAdapter,
+    simulator: &dyn Simulator,
+    initial: &WorldGraph,
+    schema: &Schema,
+    task: &SettlingTask,
+    record_id: &str,
+) -> Result<(ExperimentRecord, GraphHistory), GraphTaskError> {
+    let world = initial.to_world_state().map_err(GraphTaskError::Graph)?;
+    let record =
+        run_settling_task(llm, simulator, world, task, record_id).map_err(GraphTaskError::Task)?;
+    let history = replay_into_graph(initial, schema, &record).map_err(GraphTaskError::Replay)?;
+    Ok((record, history))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +343,53 @@ mod tests {
         assert!(matches!(
             replay_into_graph(&other, &Schema::mass_spring_damper(), &record),
             Err(ReplayError::InitialMismatch(_))
+        ));
+    }
+
+    #[test]
+    fn graph_in_graph_history_out() {
+        let task = SettlingTask {
+            target_settling_time_s: 1.4,
+            tolerance_rel: 0.05,
+            max_iterations: 10,
+            sim: SimConfig {
+                dt_s: 1e-3,
+                t_end_s: 10.0,
+            },
+            limits: Limits::damping_only(),
+        };
+        let mut llm = ScriptedAdapter::new(vec![reply(4.0), reply(5.25)]);
+        let (record, history) = run_settling_task_on_graph(
+            &mut llm,
+            &BaselineSimulator,
+            &graph(),
+            &Schema::mass_spring_damper(),
+            &task,
+            "on-graph",
+        )
+        .unwrap();
+        assert_eq!(record.iterations.len(), 2);
+        assert_eq!(history.steps().len(), 2);
+        assert_eq!(
+            history
+                .current()
+                .value("damper", "damping", Unit::NewtonSecondPerMetre),
+            Some(5.25)
+        );
+        // An invalid starting graph is refused before any request is made.
+        let mut bad = graph();
+        bad.entities.remove("damper");
+        let mut llm = ScriptedAdapter::new(vec![reply(4.0)]);
+        assert!(matches!(
+            run_settling_task_on_graph(
+                &mut llm,
+                &BaselineSimulator,
+                &bad,
+                &Schema::mass_spring_damper(),
+                &task,
+                "bad"
+            ),
+            Err(GraphTaskError::Graph(_))
         ));
     }
 

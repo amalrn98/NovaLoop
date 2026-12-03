@@ -196,6 +196,59 @@ impl Schema {
         }
     }
 
+    /// Schema for a chain of two masses and two springs, fixed at one end. It
+    /// exists to show that the graph is not tied to one system: there is no
+    /// simulator for it, so it has no derived properties and no bindings.
+    pub fn two_mass_chain() -> Schema {
+        let s = |x: &str| x.to_string();
+        let mut mass = prop("mass", Unit::Kilogram, PropertyRole::Parameter, true);
+        mass.min = Some(0.0);
+        mass.min_exclusive = true;
+        let mut stiffness = prop(
+            "stiffness",
+            Unit::NewtonPerMetre,
+            PropertyRole::Parameter,
+            true,
+        );
+        stiffness.min = Some(0.0);
+        stiffness.min_exclusive = true;
+        Schema {
+            id: s("two_mass_chain"),
+            schema_version: GRAPH_SCHEMA_VERSION,
+            kinds: vec![
+                EntityKindDef {
+                    kind: s("fixed_support"),
+                    properties: vec![],
+                    simulated: false,
+                },
+                EntityKindDef {
+                    kind: s("point_mass"),
+                    properties: vec![
+                        mass,
+                        prop("displacement", Unit::Metre, PropertyRole::State, true),
+                        prop("velocity", Unit::MetrePerSecond, PropertyRole::State, true),
+                    ],
+                    simulated: false,
+                },
+                EntityKindDef {
+                    kind: s("linear_spring"),
+                    properties: vec![stiffness],
+                    simulated: false,
+                },
+            ],
+            relations: vec![RelationDef {
+                kind: s("attached_to"),
+                from_kinds: vec![s("linear_spring")],
+                to_kinds: vec![s("fixed_support"), s("point_mass")],
+            }],
+            required_relations: vec![RequiredRelation {
+                entity_kind: s("linear_spring"),
+                relation: s("attached_to"),
+                count: 2,
+            }],
+        }
+    }
+
     fn kind(&self, kind: &str) -> Option<&EntityKindDef> {
         self.kinds.iter().find(|k| k.kind == kind)
     }
@@ -629,6 +682,71 @@ impl WorldGraph {
         relations.sort();
         WorldGraph {
             schema_id: "mass_spring_damper".to_string(),
+            schema_version: GRAPH_SCHEMA_VERSION,
+            version,
+            parent_version: None,
+            entities,
+            relations,
+        }
+    }
+
+    /// Graph for the two-mass chain: support, spring_a, mass_a, spring_b, mass_b.
+    /// `masses_kg`, `stiffnesses` and `displacements_m` are in chain order.
+    pub fn two_mass_chain(
+        masses_kg: [f64; 2],
+        stiffnesses: [f64; 2],
+        displacements_m: [f64; 2],
+        version: u64,
+        source: &str,
+    ) -> WorldGraph {
+        let value = |v: f64, unit| PropertyValue {
+            quantity: Quantity { value: v, unit },
+            provenance: Provenance::Asserted {
+                source: source.to_string(),
+            },
+            sigma: None,
+        };
+        let entity = |kind: &str, props: Vec<(&str, PropertyValue)>| GraphEntity {
+            kind: kind.to_string(),
+            properties: props.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            binding: None,
+        };
+        let mut entities = BTreeMap::new();
+        entities.insert("support".to_string(), entity("fixed_support", vec![]));
+        for (i, name) in ["a", "b"].into_iter().enumerate() {
+            entities.insert(
+                format!("mass_{name}"),
+                entity(
+                    "point_mass",
+                    vec![
+                        ("mass", value(masses_kg[i], Unit::Kilogram)),
+                        ("displacement", value(displacements_m[i], Unit::Metre)),
+                        ("velocity", value(0.0, Unit::MetrePerSecond)),
+                    ],
+                ),
+            );
+            entities.insert(
+                format!("spring_{name}"),
+                entity(
+                    "linear_spring",
+                    vec![("stiffness", value(stiffnesses[i], Unit::NewtonPerMetre))],
+                ),
+            );
+        }
+        let rel = |from: &str, to: &str| Relation {
+            kind: "attached_to".to_string(),
+            from: from.to_string(),
+            to: to.to_string(),
+        };
+        let mut relations = vec![
+            rel("spring_a", "support"),
+            rel("spring_a", "mass_a"),
+            rel("spring_b", "mass_a"),
+            rel("spring_b", "mass_b"),
+        ];
+        relations.sort();
+        WorldGraph {
+            schema_id: "two_mass_chain".to_string(),
             schema_version: GRAPH_SCHEMA_VERSION,
             version,
             parent_version: None,
@@ -1371,6 +1489,65 @@ mod tests {
         let mut h = graph();
         h.schema_id = "other".into();
         assert!(h.to_world_state().is_err());
+    }
+
+    #[test]
+    fn the_graph_is_not_tied_to_one_system() {
+        let chain = Schema::two_mass_chain();
+        let g = WorldGraph::two_mass_chain([1.0, 2.0], [100.0, 50.0], [0.1, 0.0], 1, "test");
+        assert!(g.validate(&chain).is_empty(), "{:?}", g.validate(&chain));
+        // The same graph is not a mass-spring-damper, and is refused by that schema and conversion.
+        assert!(!g.validate(&Schema::mass_spring_damper()).is_empty());
+        assert!(g.to_mass_spring_damper().is_err());
+        // Transitions, history and provenance work unchanged on the new schema.
+        let mut h = GraphHistory::new(g, &chain).unwrap();
+        let set = |entity: &str, property: &str, v: f64, unit| Transition::SetProperty {
+            entity: entity.into(),
+            property: property.into(),
+            value: Quantity { value: v, unit },
+            provenance: Provenance::Asserted {
+                source: "test".into(),
+            },
+            sigma: None,
+        };
+        h.commit(
+            &chain,
+            vec![set("spring_b", "stiffness", 75.0, Unit::NewtonPerMetre)],
+        )
+        .unwrap();
+        // A spring has no damping in this schema, and stiffness must stay positive.
+        assert!(h
+            .commit(
+                &chain,
+                vec![set("spring_a", "damping", 1.0, Unit::NewtonSecondPerMetre)]
+            )
+            .is_err());
+        assert!(h
+            .commit(
+                &chain,
+                vec![set("spring_a", "stiffness", 0.0, Unit::NewtonPerMetre)]
+            )
+            .is_err());
+        // A spring must stay attached at both ends.
+        let cut = Relation {
+            kind: "attached_to".into(),
+            from: "spring_b".into(),
+            to: "mass_b".into(),
+        };
+        assert!(h
+            .commit(&chain, vec![Transition::RemoveRelation(cut)])
+            .is_err());
+        assert_eq!(h.current().version, 2);
+        assert_eq!(
+            h.at(1, &chain)
+                .unwrap()
+                .value("spring_b", "stiffness", Unit::NewtonPerMetre),
+            Some(50.0)
+        );
+        // Consistency reports every simulated kind without a binding; this schema has none.
+        let r = check_consistency(h.current(), &chain, &[], 1e-9);
+        assert!(r.missing_bindings.is_empty());
+        assert!(r.unchecked.contains(&"mass_a.mass".to_string()));
     }
 
     #[test]
