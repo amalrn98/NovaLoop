@@ -24,10 +24,9 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 ## Waiting on the owner
 
 1. Real-model run: follow `docs/running-with-a-model.md` (0.8B smoke test, then the 4B model) and send back `record.json` plus the hardware used. This closes the last open Phase 2 item and confirms which `response_format` form the server enforces.
-2. Review `docs/prototype-spec.md` (still marked Draft) so the Phase 0 item "agree on the first prototype problem and acceptance criteria" can be ticked.
-3. "Compare candidate 3D frameworks" in Phase 0 is still open. Decision 0005 chose MuJoCo-only scene linkage, so no comparison was done; either close the item as not needed or ask for one.
-4. Phase 5 "domain-specific modules" is deliberately not started: it needs evaluation criteria first, which are the owner's to set.
-5. Everything in Phases 3 to 5 is tested on the mass-spring-damper with simulated data. Nothing has been checked against empirical data or a second physical system.
+2. Phase 5 "domain-specific modules" is deliberately not started: it needs evaluation criteria first, which are the owner's to set.
+3. Everything in Phases 3 to 5 is tested on the mass-spring-damper with simulated data. Nothing has been checked against empirical data or a second physical system.
+4. Revoke the GitHub token when the owner ends the session.
 
 ## How work is done here
 
@@ -43,6 +42,13 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 - Outbound network from the agent sandbox is limited to package registries and GitHub, so model downloads and real-model runs happen on the owner's machine.
 
 ## Session log
+
+### 2026-12-03 (session 1, connecting the phases)
+
+- Done: owner confirmed the prototype spec (now Accepted) and the 3D framework item (closed, MuJoCo only). `graph_link::replay_into_graph` rebuilds an experiment record as graph versions and checks each step against the record. Phase 4 optimizer and Phase 5 predictions and experiment ranking checked on MuJoCo against the baseline. Phase 0 is complete.
+- Verified: replay on baseline and MuJoCo runs, including a record with unparseable and rejected requests; a graph for another system and a tampered record are refused. MuJoCo and baseline give the same damping (within 0.02) and the same experiment ranking.
+- Not verified: the live model loop still runs on the Phase 1 world state; the graph is built after the fact from the record. Real model, empirical data and any second system are untested.
+- Next if continuing: run the loop directly on the graph; add a second system; multi-variable optimization.
 
 Newest first. One entry per working session: date, what was done (with PR numbers), what was verified, what was not, and what is left or waiting. Keep entries short and factual.
 

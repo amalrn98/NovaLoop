@@ -1,6 +1,6 @@
 # Prototype Specification: Mass-Spring-Damper
 
-Status: **Draft for review.** The choice of problem is agreed. Everything else here is a proposal until marked otherwise.
+Status: **Accepted** by the owner on 2026-12-03 (reviewed by the owner before this date; recorded when the owner confirmed it in chat).
 
 ## 1. Purpose
 
