@@ -4,7 +4,7 @@ Read this first when picking the project up in a new session. It is kept short a
 
 ## What exists
 
-- `crates/novaloop-core`: units, world state, reference solution, baseline simulator, normalizer, experiment records, proposal schema and validation, orchestrator loop. Runs without any C library.
+- `crates/novaloop-core`: units, world state, reference solution, baseline simulator, normalizer, experiment records, proposal schema and validation, orchestrator loop, and the Phase 3 to 5 modules: `graph` (world model), `design` (engineering workflows), `hypothesis` (scientific exploration). Runs without any C library.
 - `crates/novaloop-mujoco`: MuJoCo adapter (pinned `mujoco-rs`, MuJoCo C library fetched by `scripts/setup-mujoco.sh`).
 - `crates/novaloop-llm`: OpenAI-compatible HTTP adapter and `examples/settling_task.rs`.
 - Branches `spike/rapier` and `spike/mujoco` hold the engine comparison code. They are not merged on purpose.
@@ -19,14 +19,15 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 | 0002 | MuJoCo |
 | 0003 | Model behind an OpenAI-compatible HTTP server; llama.cpp first |
 | 0004 | Qwen3-4B-Instruct-2507, provisional until a real run |
-| 0005 | Proposed: world-model representation and scene linkage. Owner has not decided. |
+| 0005 | Property-graph world model, MuJoCo-only scene linkage (owner chose, 2026-12-03) |
 
 ## Waiting on the owner
 
 1. Real-model run: follow `docs/running-with-a-model.md` (0.8B smoke test, then the 4B model) and send back `record.json` plus the hardware used. This closes the last open Phase 2 item and confirms which `response_format` form the server enforces.
 2. Review `docs/prototype-spec.md` (still marked Draft) so the Phase 0 item "agree on the first prototype problem and acceptance criteria" can be ticked.
-3. Decide 0005 before any Phase 3 code is written. The working agreement lists the world-model approach and 3D framework as macro decisions.
-4. "Compare candidate 3D frameworks" in Phase 0 is still open and is folded into 0005. The Rapier and MuJoCo comparison was for physics engines, not scene frameworks.
+3. "Compare candidate 3D frameworks" in Phase 0 is still open. Decision 0005 chose MuJoCo-only scene linkage, so no comparison was done; either close the item as not needed or ask for one.
+4. Phase 5 "domain-specific modules" is deliberately not started: it needs evaluation criteria first, which are the owner's to set.
+5. Everything in Phases 3 to 5 is tested on the mass-spring-damper with simulated data. Nothing has been checked against empirical data or a second physical system.
 
 ## How work is done here
 
@@ -45,7 +46,14 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 
 Newest first. One entry per working session: date, what was done (with PR numbers), what was verified, what was not, and what is left or waiting. Keep entries short and factual.
 
-### 2026-12-03 (session 1, continued)
+### 2026-12-03 (session 1, Phases 3 to 5)
+
+- Done: decision 0005 accepted (owner: property graph, MuJoCo only). Phase 3 world model `graph` with MuJoCo parameter readback (PR #21). Phase 4 `design` with two closed-form reference problems (PR #22). Phase 5 `hypothesis` (this PR, #23). README and roadmap updated.
+- Verified: fmt, clippy -D warnings and all tests in CI on each PR. Optimizer results match scans of the closed-form solution (0.05 on the damping value, 2 percent on settling time). MuJoCo model parameters read back equal the graph.
+- Not verified: any real language model; empirical data (all Phase 5 data is synthetic and labeled simulated); MuJoCo in the Phase 4 and 5 workflows (baseline simulator used); any system other than the mass-spring-damper. The optimizer gives no global-optimum proof.
+- Waiting on owner: the real-model run, review of the prototype spec, the 3D framework item, evaluation criteria for domain modules.
+
+### 2026-12-03 (session 1, model choice and handoff)
 
 - Done: model research and decision 0004 (Qwen3-4B-Instruct-2507, provisional; PR #18). Handoff doc and Proposed decision 0005 (PR #19). Session log rule added (this PR).
 - Verified: the model license (`apache-2.0`) from the model card front matter. CI green on each merged PR.

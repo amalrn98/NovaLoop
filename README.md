@@ -26,11 +26,14 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | Physics-engine adapter (MuJoCo) | Implemented for the mass-spring-damper and validated against the analytical solution ([decision 0002](docs/decisions/0002-physics-engine-selection.md)) |
 | LLM adapter | HTTP adapter for OpenAI-compatible servers implemented and tested against a mock server. Not yet run against a real model; the model is not chosen |
 | Orchestrator for the bounded Phase 2 task (choose damping to reach a settling time) | Implemented and tested with a stub and scripted replies. Not yet run with a real model |
-| 3D/spatial layer | Not implemented |
+| World model (schema-checked property graph with provenance, versioned history, simulator bindings, consistency check) | Implemented and tested for the mass-spring-damper ([decision 0005](docs/decisions/0005-world-model-representation.md)) |
+| Engineering workflows (design variables, constraints, sweeps, ranking, 1-D optimizer) | Implemented and tested against closed-form reference problems, baseline simulator only |
+| Scientific exploration (hypotheses, predictions with uncertainty, discriminating experiments, evidence-labeled comparison) | Implemented and tested on simulated data only; no empirical data has been used |
+| 3D/spatial layer | No separate layer; scene objects are MuJoCo bodies and joints |
 
 To try a real model, see [docs/running-with-a-model.md](docs/running-with-a-model.md).
 
-The implementation language is Rust and the physics engine is MuJoCo. The language model runs as a separate server behind an HTTP adapter; the model itself and a 3D framework have not been selected.
+The implementation language is Rust and the physics engine is MuJoCo. The language model runs as a separate server behind an HTTP adapter; the first model is Qwen3-4B-Instruct-2507 (provisional until a real run), and there is no separate 3D framework.
 
 ## How the loop works
 
@@ -147,12 +150,12 @@ CI runs the last three commands plus the library setup on every push to `main` a
 
 | Phase | Focus | State |
 |---|---|---|
-| 0 | Foundations: language, problem, schemas | Mostly done; engine and 3D framework comparison open |
+| 0 | Foundations: language, problem, schemas | Mostly done; prototype spec awaits owner review; 3D framework comparison open |
 | 1 | Minimal physical loop without an LLM | Core items done; being closed out |
 | 2 | Language-model integration through a structured proposal interface | In progress: proposal schema, validation, HTTP adapter, orchestrator and recording done; real-model run outstanding |
-| 3 | World-model development | Not started |
-| 4 | Engineering workflows | Not started |
-| 5 | Scientific exploration | Not started |
+| 3 | World-model development | Done for the prototype schema |
+| 4 | Engineering workflows | Done for the prototype problem |
+| 5 | Scientific exploration | Mechanisms done; domain modules deliberately not started |
 
 Details and non-goals are in [docs/roadmap.md](docs/roadmap.md).
 

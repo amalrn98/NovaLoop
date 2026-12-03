@@ -58,10 +58,10 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 
 ## Phase 5: Scientific exploration
 
-- [ ] Support explicit hypotheses and predicted outcomes.
-- [ ] Generate discriminating simulation experiments.
-- [ ] Track uncertainty, assumptions, and competing explanations.
-- [ ] Compare model predictions with simulation and, where available, empirical data.
+- [x] Support explicit hypotheses and predicted outcomes (`novaloop-core::hypothesis`: hypotheses assert graph parameters with assumptions; `predict` simulates them per experiment).
+- [x] Generate discriminating simulation experiments (`rank_experiments`: worst-case pairwise separation in standard deviations; experiments that cannot be predicted are reported, not dropped). Candidate experiments are supplied by the caller, not invented.
+- [x] Track uncertainty, assumptions, and competing explanations (parameter sigma propagated by one-sigma finite differences; assumptions carried onto predictions; relative support across the hypothesis set, with notes when none or several fit).
+- [x] Compare model predictions with simulation and, where available, empirical data (`assess`: every data point is labeled simulated or empirical and each claim says which; tested with synthetic data only, so no empirical comparison has been made).
 - [ ] Add domain-specific modules only after evaluation criteria are defined.
 
 **Exit criterion:** The system can conduct a traceable simulation-based investigation without confusing simulated evidence with empirical validation.
