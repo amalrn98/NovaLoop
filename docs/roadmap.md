@@ -1,0 +1,79 @@
+# NovaLoop Roadmap
+
+This roadmap prioritizes a verifiable end-to-end loop before adding model complexity or broad domain coverage.
+
+## Phase 0: Foundations
+
+- [x] Establish project purpose and initial architecture.
+- [x] Define the distinction between world representation and physics simulation.
+- [x] Define prediction, simulation result, and experimental observation as separate evidence categories.
+- [ ] Agree on the first prototype problem and acceptance criteria.
+- [ ] Select initial implementation language and development environment.
+- [ ] Compare candidate physics engines and 3D frameworks against the prototype requirements.
+
+**Exit criterion:** A documented, bounded prototype specification with measurable success criteria.
+
+## Phase 1: Minimal physical loop
+
+- [ ] Implement a small, explicit world-state schema.
+- [ ] Implement a physics-engine adapter for one selected engine.
+- [ ] Run a deterministic baseline simulation without an LLM.
+- [ ] Normalize simulation outputs into structured observations.
+- [ ] Store complete experiment configurations and results.
+- [ ] Validate results against an analytical solution or trusted benchmark.
+
+**Exit criterion:** Reproducible simulation runs with validated inputs, outputs, units, and error reporting.
+
+## Phase 2: Language-model integration
+
+- [ ] Define a structured proposal schema for the LLM.
+- [ ] Implement a replaceable LLM adapter.
+- [ ] Validate and constrain model-generated proposals before execution.
+- [ ] Return normalized simulation feedback to the LLM.
+- [ ] Demonstrate multiple iterations in a bounded task.
+- [ ] Record every proposal, decision, and result.
+
+**Exit criterion:** The LLM can propose a change, receive simulation feedback, and make a traceable revision.
+
+## Phase 3: World-model development
+
+- [ ] Formalize entities, relationships, properties, and state transitions.
+- [ ] Add versioned state updates.
+- [ ] Connect world-model identities to 3D scene objects.
+- [ ] Define how observations update the represented world.
+- [ ] Evaluate consistency between the world model and simulator state.
+
+**Exit criterion:** The system maintains a coherent, inspectable representation across multiple simulation iterations.
+
+## Phase 4: Engineering workflows
+
+- [ ] Define design variables, constraints, and objective functions.
+- [ ] Add parameter sweeps and controlled experiment generation.
+- [ ] Compare candidate designs using explicit metrics.
+- [ ] Add optimization methods where justified.
+- [ ] Test against reference engineering problems.
+
+**Exit criterion:** A documented engineering task can be solved or improved with reproducible evidence.
+
+## Phase 5: Scientific exploration
+
+- [ ] Support explicit hypotheses and predicted outcomes.
+- [ ] Generate discriminating simulation experiments.
+- [ ] Track uncertainty, assumptions, and competing explanations.
+- [ ] Compare model predictions with simulation and, where available, empirical data.
+- [ ] Add domain-specific modules only after evaluation criteria are defined.
+
+**Exit criterion:** The system can conduct a traceable simulation-based investigation without confusing simulated evidence with empirical validation.
+
+## Non-goals for the first prototype
+
+- General-purpose physical intelligence
+- Autonomous control of real-world equipment
+- Claims of scientific discovery without independent validation
+- A custom physics engine
+- Training a foundation model from scratch
+- Supporting many simulation engines before one complete integration works
+
+## Development rule
+
+Prefer the smallest experiment that can falsify an architectural assumption. Add complexity only when a measured limitation requires it.
