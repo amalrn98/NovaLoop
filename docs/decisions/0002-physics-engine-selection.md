@@ -69,14 +69,55 @@ Note: NovaLoop already has a fixed-step RK4 baseline validated against the analy
 
 Other rigid-body engines reachable from Rust (for example through C or C++ bindings) and any 3D framework were not looked at. The 3D scene and rendering framework is a separate open decision.
 
-## Proposed next step
+## Spike results (2026-12-03)
 
-Rapier and MuJoCo are the two candidates worth testing. Neither choice is made here.
+Throwaway adapters were built on unmerged branches `spike/rapier` and `spike/mujoco`. Each runs the baseline case (m=1 kg, k=100 N/m, c=2 N s/m, x0=0.1 m, v0=0, 2 s) and is compared with the analytical solution using the same `compare_to_reference` and `normalize` code as the RK4 baseline. Raw output is in `crates/spike-*/RESULTS.txt` on those branches. The spike did not write full `ExperimentRecord`s. Release builds, one machine, one problem.
 
-1. The owner picks a shortlist, or confirms these two.
-2. On throwaway branches that are not merged, build a minimal adapter for each that runs the baseline mass-spring-damper case and compare the results with the analytical reference using the existing validation (`novaloop-core::record::Validation`).
-3. Record the verified findings against the criteria above: precision, determinism, diagnostics, how the spring and damper are represented, license terms of every dependency, build effort.
-4. The owner accepts one engine, or decides the baseline integrator is enough for now and postpones the choice.
+Acceptance tolerances: max displacement error 1e-4 m (1e-3 of |x0|); damping observations 1e-3 relative.
+
+| Engine and setting | dt | Max displacement error (m) | Log decrement error | Meets tolerances |
+|---|---|---|---|---|
+| RK4 baseline (no engine) | 1e-2 | 3.1e-7 | 1.0e-5 | yes |
+| MuJoCo, RK4 integrator | 1e-2 | 3.1e-7 | 1.0e-5 | yes |
+| MuJoCo, Euler / implicit / implicitfast | 1e-2 | 3.8e-3 | 7.4e-3 | no |
+| MuJoCo, Euler / implicit / implicitfast | 1e-3 | 3.7e-4 | 5.3e-4 | no (displacement) |
+| MuJoCo, Euler / implicit / implicitfast | 1e-4 | 3.7e-5 | 5.1e-5 | yes |
+| Rapier, 4 solver iterations | 1e-3 | 4.6e-4 | 1.3e-2 | no |
+| Rapier, 16 solver iterations | 1e-3 | 1.2e-4 | 3.1e-3 | no |
+| Rapier, 4 solver iterations | 1e-4 | 4.6e-5 | 1.3e-3 | no (log decrement) |
+| Rapier, 16 solver iterations | 1e-4 | 1.2e-5 | 3.1e-4 | yes |
+
+Other measurements:
+- **Speed**, 20,000 steps at dt=1e-4: Rapier (16 iterations) 302 ms, MuJoCo RK4 56 ms, RK4 baseline 1 ms. This is one tiny system, so it mostly measures per-step overhead.
+- **Determinism**: repeat runs were bitwise identical on this machine for both engines. Cross-platform behaviour was not tested.
+- **Mass dependence (Rapier)**: the default acceleration-based motor model scales stiffness and damping by mass, so a 2 kg case with the same k and c gave a 8e-2 m error. The force-based model gave 1.2e-5 m. An adapter must set the force-based model explicitly.
+- **Rapier numerical damping**: the solver is implicit, which adds damping. Its documentation says so, and the log-decrement errors above (1e-4 to 1e-2) agree with it. The error is first order in dt and falls roughly four times when iterations go from 4 to 16. This matters for any quantity that depends on the damping ratio.
+- **MuJoCo RK4**: matches the baseline to every printed digit, as expected because it is the same method. It shows the adapter and model are set up correctly. It is not an independent check of MuJoCo itself. The other MuJoCo integrators are first order in dt here.
+
+### Build and licensing findings
+
+- Rapier: `rapier3d-f64` 0.36.1 is available from crates.io and builds with no extra setup. It is a pure Rust dependency. License: Apache-2.0 (from the project documentation cited above).
+- MuJoCo: the C library 3.17.0 release tarball contains an Apache License 2.0 `LICENSE` file (checked in the downloaded archive). The `mujoco-rs` 7.2.0 binding requires Rust 1.95 or newer and links the C library dynamically. Its optional build-time download failed in this environment with a TLS error behind the session proxy, so the library was downloaded manually and `MUJOCO_DYNAMIC_LINK_DIR` was set. This adds a setup step for contributors and CI, and the shared library must be present at run time.
+
+### Not tested
+
+3D contact, collisions, friction, and larger articulated systems (the likely deciding factors for the longer term); cross-platform determinism; solver diagnostics available for failure reporting; behaviour on stiff or unstable parameter sets; Rapier's `enhanced-determinism` feature; a GPU path.
+
+## Options summary
+
+| | Rapier | MuJoCo (via `mujoco-rs`) |
+|---|---|---|
+| Accuracy on this problem | Needs dt=1e-4 and 16 iterations to meet tolerances | Meets tolerances at dt=1e-4 with default integrators, and with RK4 at 1e-2 |
+| Speed on this problem | About 5 times slower per step than MuJoCo | Faster |
+| Dependency | Pure Rust crate | C library plus Rust binding, extra setup |
+| License | Apache-2.0 | Apache-2.0 (library and, per its documentation, the binding is MIT OR Apache-2.0) |
+| Main risk | Numerical damping from the implicit solver | C dependency in CI and for contributors; binding maintenance not assessed |
+
+## Recommendation (for the owner to accept or reject)
+
+On this one problem, MuJoCo fits better: it is more accurate at a given step, about five times faster per step, and its Apache-licensed library is verified. That also matches the owner's stated aim of keeping compute and resources low (decision 0001). The cost is a C library to ship and set up in CI, which the all-Rust Rapier option avoids. Rapier is the stronger choice if keeping the build pure Rust matters more than accuracy on damped dynamics.
+
+Neither spike tested 3D contact, which is likely to matter more later. A reasonable path is to adopt one engine behind the physics adapter interface, keep the RK4 baseline as the reference, and revisit the choice when the first contact-based problem is specified.
 
 Adding an engine as a dependency of the main branch needs the owner's agreement (see `docs/working-agreement.md`).
 
@@ -87,6 +128,8 @@ Adding an engine as a dependency of the main branch needs the owner's agreement 
 - https://mujoco-rs.readthedocs.io/
 - https://lib.rs/crates/rusty_mujoco
 - https://docs.rs/ode_solvers/
+- https://github.com/google-deepmind/mujoco/releases/tag/3.17.0 (release archive, LICENSE inspected)
+- https://crates.io/crates/mujoco-rs and https://crates.io/crates/rapier3d-f64 (versions used in the spikes)
 
 ## Outcome
 
