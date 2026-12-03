@@ -16,8 +16,10 @@
 
 use mujoco_rs::prelude::*;
 use novaloop_core::baseline::{Diagnostics, Sample, SimConfig, SimError, Trajectory};
+use novaloop_core::graph::ReportedProperty;
 use novaloop_core::record::{EngineInfo, SimulationRun};
 use novaloop_core::reference::MassSpringDamper;
+use novaloop_core::units::{Quantity, Unit};
 use novaloop_core::world::{WorldError, WorldState};
 use std::fmt;
 
@@ -156,6 +158,39 @@ pub fn run(
     })
 }
 
+/// Parameter values read back from the compiled MuJoCo model, as graph
+/// properties, so [`novaloop_core::graph::check_consistency`] can compare them
+/// with the world graph. The initial state is not part of the compiled model,
+/// so displacement and velocity are not reported.
+pub fn reported_parameters(
+    system: &MassSpringDamper,
+    integrator: Integrator,
+) -> Result<Vec<ReportedProperty>, AdapterError> {
+    system.validate().map_err(SimError::Param)?;
+    let model = MjModel::from_xml_string(&model_xml(system, 1e-3, integrator))
+        .map_err(|e| AdapterError::Model(e.to_string()))?;
+    let q = |value, unit| Quantity { value, unit };
+    let rp = |entity: &str, property: &str, value| ReportedProperty {
+        entity: entity.to_string(),
+        property: property.to_string(),
+        value,
+    };
+    Ok(vec![
+        // Body 0 is the world; body 1 is "mass". The slide joint is joint 0 and dof 0.
+        rp("mass", "mass", q(model.body_mass()[1], Unit::Kilogram)),
+        rp(
+            "spring",
+            "stiffness",
+            q(model.jnt_stiffness()[0], Unit::NewtonPerMetre),
+        ),
+        rp(
+            "damper",
+            "damping",
+            q(model.dof_damping()[0], Unit::NewtonSecondPerMetre),
+        ),
+    ])
+}
+
 /// Engine description stored with every run.
 pub fn engine_info(integrator: Integrator) -> EngineInfo {
     EngineInfo {
@@ -205,6 +240,7 @@ impl novaloop_core::orchestrator::Simulator for MujocoSimulator {
 mod tests {
     use super::*;
     use novaloop_core::baseline::{compare_to_reference, SPEC_DISPLACEMENT_TOLERANCE_REL};
+    use novaloop_core::orchestrator::Simulator;
     use novaloop_core::record::{ExperimentRecord, RunOutcome, Validation};
 
     fn system(c: f64) -> MassSpringDamper {
@@ -422,5 +458,55 @@ mod tests {
         assert!(record.validations[0].passed);
         let json = record.to_json().unwrap();
         assert_eq!(ExperimentRecord::from_json(&json).unwrap(), record);
+    }
+
+    #[test]
+    fn world_graph_is_consistent_with_the_compiled_mujoco_model() {
+        use novaloop_core::graph::{
+            apply, check_consistency, Provenance, Schema, Transition, WorldGraph,
+        };
+        let sys = system(2.0);
+        let schema = Schema::mass_spring_damper();
+        let g = WorldGraph::from_mass_spring_damper(&sys, 1, "test", "mujoco");
+        let reported =
+            reported_parameters(&g.to_mass_spring_damper().unwrap(), Integrator::Rk4).unwrap();
+        let r = check_consistency(&g, &schema, &reported, 1e-12);
+        assert!(r.is_consistent(), "{r:?}");
+        // Initial state is not in the compiled model, so it is listed as unchecked.
+        assert!(r.unchecked.contains(&"mass.displacement".to_string()));
+
+        // A graph edit changes what MuJoCo is built from, and the check follows.
+        let g2 = apply(
+            &g,
+            &schema,
+            &[Transition::SetProperty {
+                entity: "damper".into(),
+                property: "damping".into(),
+                value: Quantity {
+                    value: 5.25,
+                    unit: Unit::NewtonSecondPerMetre,
+                },
+                provenance: Provenance::Asserted {
+                    source: "test".into(),
+                },
+                sigma: None,
+            }],
+        )
+        .unwrap();
+        let reported2 =
+            reported_parameters(&g2.to_mass_spring_damper().unwrap(), Integrator::Rk4).unwrap();
+        assert!(check_consistency(&g2, &schema, &reported2, 1e-12).is_consistent());
+        // Values read back from the old model no longer match the new graph.
+        let stale = check_consistency(&g2, &schema, &reported, 1e-12);
+        assert_eq!(stale.mismatches.len(), 1);
+        assert_eq!(stale.mismatches[0].property, "damping");
+
+        // The graph drives a run through the same simulator interface.
+        let run = MujocoSimulator::default().simulate(&g2.to_world_state().unwrap(), &cfg(1e-3));
+        assert!(
+            matches!(run.outcome, RunOutcome::Completed { .. }),
+            "{:?}",
+            run.outcome
+        );
     }
 }

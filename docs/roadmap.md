@@ -38,11 +38,11 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 
 ## Phase 3: World-model development
 
-- [ ] Formalize entities, relationships, properties, and state transitions.
-- [ ] Add versioned state updates.
-- [ ] Connect world-model identities to 3D scene objects.
-- [ ] Define how observations update the represented world.
-- [ ] Evaluate consistency between the world model and simulator state.
+- [x] Formalize entities, relationships, properties, and state transitions (`novaloop-core::graph`: schema-declared property graph, decision 0005; mass-spring-damper schema only).
+- [x] Add versioned state updates (`apply`, `GraphHistory`: atomic transitions, any version rebuilt by replay, property diffs).
+- [x] Connect world-model identities to 3D scene objects (`SimBinding` on entities; `novaloop-mujoco::reported_parameters` reads the compiled MuJoCo model back). Scene objects are MuJoCo bodies and joints; no separate 3D framework.
+- [x] Define how observations update the represented world (`ObservationMap` and `observation_transitions`: simulated and observed values go to derived properties with provenance; unmapped names are reported, not dropped).
+- [x] Evaluate consistency between the world model and simulator state (`check_consistency`: parameter readback from MuJoCo, missing bindings, unchecked properties; initial state is not read back).
 
 **Exit criterion:** The system maintains a coherent, inspectable representation across multiple simulation iterations.
 
