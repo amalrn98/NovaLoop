@@ -13,7 +13,7 @@ jobs:
       - name: Toolchain versions
         run: rustc --version && cargo --version
       - name: MuJoCo library
-        run: scripts/setup-mujoco.sh "$RUNNER_TEMP/mujoco" | sed 's/^export //' | tr -d '"' >> "$GITHUB_ENV"
+        run: scripts/setup-mujoco.sh "$RUNNER_TEMP/mujoco" | grep '^export MUJOCO_DYNAMIC_LINK_DIR=' | sed 's/^export //' | tr -d '"' >> "$GITHUB_ENV"
       - name: Format
         run: cargo fmt --check
       - name: Clippy
