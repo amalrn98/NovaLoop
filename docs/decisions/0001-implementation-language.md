@@ -1,6 +1,6 @@
 # 0001: Implementation language
 
-Status: **Open**. No language is selected.
+Status: **Accepted**. Rust.
 
 ## Problem
 
@@ -34,4 +34,15 @@ These are general characteristics and have not been checked against the specific
 
 ## Outcome
 
-Not yet decided.
+**Decision:** Rust is the implementation language. Selected by the project owner on 2026-12-03, after reviewing the options above.
+
+**Rationale:** The owner has not yet recorded their reasons. Add them here.
+
+**Consequences and trade-offs:**
+- Candidate physics engines in 0002 must be reachable from Rust, through native Rust crates or an FFI boundary. Engine choice is still open.
+- The compact-LLM adapter needs an interface usable from Rust. The model runtime is still open.
+- Python-based numerical and ML tooling is not assumed. Where it is wanted, for example for analysis, it sits outside the core and talks to it through documented data formats.
+- Strict types suit the explicit-schema and units principles, but exploratory iteration is slower than in a scripting language.
+- The "evidence needed" spike for language comparison is no longer required before proceeding.
+
+**Not decided by this record:** physics engine, LLM runtime, world-model representation, serialization format for experiment records.

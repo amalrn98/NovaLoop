@@ -8,5 +8,5 @@ Do not treat an Open or Proposed record as an adopted decision.
 
 | ID | Title | Status |
 |---|---|---|
-| 0001 | Implementation language | Open |
+| 0001 | Implementation language | Accepted (Rust) |
 | 0002 | Physics engine selection | Open |

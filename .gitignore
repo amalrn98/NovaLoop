@@ -55,3 +55,6 @@ cache/
 Thumbs.db
 *.swp
 *.swo
+
+# Rust
+target/

@@ -1,0 +1,9 @@
+[package]
+name = "novaloop-core"
+description = "NovaLoop core types and the analytical mass-spring-damper reference solution."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
