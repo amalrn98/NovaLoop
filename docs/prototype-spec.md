@@ -76,10 +76,10 @@ This gives `wn = 10 rad/s` and `zeta = 0.1` (underdamped). Additional cases shou
 
 ### Phase 1 (no LLM)
 
-Proposed. Numeric thresholds are placeholders and must be agreed before use.
+Thresholds below were adopted on 2026-12-03 under the working agreement (`docs/working-agreement.md`). Revisit them if a real engine adapter cannot meet them for a justified reason.
 
 1. A deterministic baseline run reproduces identical output from identical configuration.
-2. Displacement error against the analytical solution stays below a tolerance (placeholder: relative error 1e-3 of `x0` over the run).
+2. Displacement error against the analytical solution satisfies max |x_sim - x_ref| <= 1e-3 * |x0| over the run, for the baseline case and the other damping regimes.
 3. Measured damping ratio and damped frequency match the analytical values within a stated tolerance.
 4. Energy behavior is consistent with the damping regime (monotone non-increasing for `c > 0`).
 5. Units are recorded for every quantity, and dimensionally inconsistent inputs are rejected.
@@ -97,6 +97,6 @@ Candidate bounded task, to be confirmed: given `m` and `k`, the LLM proposes a v
 
 ## 8. Open items
 
-- Confirm numeric tolerances and the settling-time definition
+- Settling time is taken as the first time after which |x| stays within 2 percent of |x0| (adopted; confirm if a different band is wanted)
 - Choose the first simulation path (see `docs/decisions/0002-physics-engine-selection.md`)
 - Choose the implementation language (see `docs/decisions/0001-implementation-language.md`)

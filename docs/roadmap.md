@@ -17,7 +17,7 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 
 - [ ] Implement a small, explicit world-state schema.
 - [ ] Implement a physics-engine adapter for one selected engine.
-- [ ] Run a deterministic baseline simulation without an LLM.
+- [x] Run a deterministic baseline simulation without an LLM (fixed-step RK4 in `novaloop-core::baseline`, mass-spring-damper only; no physics engine yet).
 - [ ] Normalize simulation outputs into structured observations.
 - [ ] Store complete experiment configurations and results.
 - [ ] Validate results against an analytical solution or trusted benchmark.
