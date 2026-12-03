@@ -25,7 +25,8 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | Experiment records (prediction, simulation, observation, validation kept separate; JSON round trip) | Implemented and tested |
 | Physics-engine adapter (MuJoCo) | Implemented for the mass-spring-damper and validated against the analytical solution ([decision 0002](docs/decisions/0002-physics-engine-selection.md)) |
 | LLM adapter | HTTP adapter for OpenAI-compatible servers implemented and tested against a mock server. Not yet run against a real model; the model is not chosen |
-| Orchestrator, 3D/spatial layer | Not implemented |
+| Orchestrator for the bounded Phase 2 task (choose damping to reach a settling time) | Implemented and tested with a stub and scripted replies. Not yet run with a real model |
+| 3D/spatial layer | Not implemented |
 
 The implementation language is Rust and the physics engine is MuJoCo. The language model runs as a separate server behind an HTTP adapter; the model itself and a 3D framework have not been selected.
 
@@ -105,6 +106,7 @@ crates/novaloop-core/     Rust library
   src/normalize.rs        Feedback normalizer
   src/record.rs           Experiment records and JSON serialization
   src/proposal.rs         LLM proposal schema, validation, adapter trait
+  src/orchestrator.rs     Bounded loop: propose, validate, simulate, feed back, record
 crates/novaloop-mujoco/   MuJoCo adapter (needs the MuJoCo C library)
 crates/novaloop-llm/      HTTP adapter for OpenAI-compatible LLM servers
 scripts/setup-mujoco.sh   Downloads and verifies the MuJoCo library
@@ -144,7 +146,7 @@ CI runs the last three commands plus the library setup on every push to `main` a
 |---|---|---|
 | 0 | Foundations: language, problem, schemas | Mostly done; engine and 3D framework comparison open |
 | 1 | Minimal physical loop without an LLM | Core items done; being closed out |
-| 2 | Language-model integration through a structured proposal interface | In progress: proposal schema, validation and HTTP adapter done; orchestrator loop next |
+| 2 | Language-model integration through a structured proposal interface | In progress: proposal schema, validation, HTTP adapter, orchestrator and recording done; real-model run outstanding |
 | 3 | World-model development | Not started |
 | 4 | Engineering workflows | Not started |
 | 5 | Scientific exploration | Not started |

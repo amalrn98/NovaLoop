@@ -164,6 +164,7 @@ version = "0.0.1"
 dependencies = [
  "mujoco-rs",
  "novaloop-core",
+ "serde_json",
 ]
 
 [[package]]

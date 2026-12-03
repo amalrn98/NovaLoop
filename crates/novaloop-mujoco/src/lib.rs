@@ -189,6 +189,18 @@ pub fn simulation_run(
     )
 }
 
+/// MuJoCo as a [`novaloop_core::orchestrator::Simulator`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MujocoSimulator {
+    pub integrator: Integrator,
+}
+
+impl novaloop_core::orchestrator::Simulator for MujocoSimulator {
+    fn simulate(&self, world: &WorldState, config: &SimConfig) -> SimulationRun {
+        simulation_run(world, config, self.integrator)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,5 +348,79 @@ mod tests {
         s.stiffness_n_per_m = 123.456789012345;
         let xml = model_xml(&s, 1e-3, Integrator::Rk4);
         assert!(xml.contains("stiffness=\"1.23456789012345e2\""), "{xml}");
+    }
+
+    #[test]
+    fn orchestrator_loop_runs_on_mujoco() {
+        use novaloop_core::orchestrator::{run_settling_task, SettlingTask};
+        use novaloop_core::proposal::{
+            Limits, Parameter, ParameterChange, Proposal, ScriptedAdapter, PROPOSAL_SCHEMA_VERSION,
+        };
+        use novaloop_core::record::IterationOutcome;
+        use novaloop_core::units::Unit;
+
+        let world = WorldState::from_mass_spring_damper(&system(2.0), 1);
+        let damper = world
+            .entities
+            .iter()
+            .find(|e| {
+                matches!(
+                    e.kind,
+                    novaloop_core::world::EntityKind::LinearDamper { .. }
+                )
+            })
+            .unwrap()
+            .id
+            .clone();
+        let reply = |c: f64| {
+            serde_json::to_string(&Proposal {
+                schema_version: PROPOSAL_SCHEMA_VERSION,
+                changes: vec![ParameterChange {
+                    entity_id: damper.clone(),
+                    parameter: Parameter::Damping,
+                    value: c,
+                    unit: Unit::NewtonSecondPerMetre,
+                }],
+                rationale: format!("try {c}"),
+                assumptions: vec![],
+                predicted: vec![],
+                reject_if: vec![],
+            })
+            .unwrap()
+        };
+        let task = SettlingTask {
+            target_settling_time_s: 1.4,
+            tolerance_rel: 0.05,
+            max_iterations: 5,
+            sim: SimConfig {
+                dt_s: 1e-3,
+                t_end_s: 10.0,
+            },
+            limits: Limits::damping_only(),
+        };
+        let mut llm = ScriptedAdapter::new(vec![reply(3.0), reply(4.5), reply(5.25)]);
+        let record = run_settling_task(
+            &mut llm,
+            &MujocoSimulator::default(),
+            world,
+            &task,
+            "mj-loop",
+        )
+        .unwrap();
+        assert_eq!(record.iterations.len(), 3);
+        assert!(matches!(
+            record.iterations[2].outcome,
+            IterationOutcome::Simulated {
+                target_met: true,
+                ..
+            }
+        ));
+        assert!(record
+            .simulation_runs
+            .iter()
+            .all(|r| r.engine.name == "mujoco"));
+        assert!(record.validations[0].passed);
+        let json = record.to_json().unwrap();
+        assert_eq!(ExperimentRecord::from_json(&json).unwrap(), record);
     }
 }
