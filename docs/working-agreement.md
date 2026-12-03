@@ -41,3 +41,4 @@ When unsure which level a decision belongs to, treat it as macro.
 
 - Decision records live in `docs/decisions/`.
 - Rationale that only the owner can give is left as a marked placeholder and not invented.
+- Every working session ends with an entry in the session log of `docs/handoff.md`, added in the session's last PR. The owner asked for this on 2026-12-03.
