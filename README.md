@@ -154,7 +154,7 @@ CI runs the last three commands plus the library setup on every push to `main` a
 | Phase | Focus | State |
 |---|---|---|
 | 0 | Foundations: language, problem, schemas | Done |
-| 1 | Minimal physical loop without an LLM | Core items done; being closed out |
+| 1 | Minimal physical loop without an LLM | Done for the prototype problem |
 | 2 | Language-model integration through a structured proposal interface | In progress: proposal schema, validation, HTTP adapter, orchestrator and recording done; real-model run outstanding |
 | 3 | World-model development | Done for the prototype schema |
 | 4 | Engineering workflows | Done for the prototype problem |

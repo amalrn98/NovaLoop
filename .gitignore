@@ -61,3 +61,6 @@ target/
 
 # Local MuJoCo library download
 .mujoco/
+
+# MuJoCo runtime warnings log
+MUJOCO_LOG.TXT
