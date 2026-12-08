@@ -3,7 +3,11 @@
 //!
 //! cargo run -p novaloop-llm --example settling_task -- \
 //!     --url http://127.0.0.1:8080 --model <name> [--target 1.4] [--tolerance 0.05] \
-//!     [--max-iterations 8] [--out record.json]
+//!     [--max-iterations 8] [--out record.json] [--response-format json_schema|json_object]
+//!
+//! `--response-format json_object` sends the flatter schema form that the
+//! llama-cpp-python server requires; the default `json_schema` is the OpenAI
+//! form that the llama.cpp C++ server accepts.
 //!
 //! The simulator is the RK4 baseline, so no MuJoCo library is needed.
 //! The API key, if the server needs one, is read from NOVALOOP_API_KEY.
@@ -14,7 +18,7 @@ use novaloop_core::proposal::Limits;
 use novaloop_core::record::IterationOutcome;
 use novaloop_core::reference::MassSpringDamper;
 use novaloop_core::world::WorldState;
-use novaloop_llm::{HttpConfig, HttpLlm};
+use novaloop_llm::{HttpConfig, HttpLlm, ResponseFormat};
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -26,7 +30,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let Some(url) = arg(&args, "--url") else {
-        eprintln!("usage: settling_task --url <base url> --model <name> [--target s] [--tolerance f] [--max-iterations n] [--out file]");
+        eprintln!("usage: settling_task --url <base url> --model <name> [--target s] [--tolerance f] [--max-iterations n] [--out file] [--response-format json_schema|json_object]");
         std::process::exit(2);
     };
     let model = arg(&args, "--model").unwrap_or_else(|| "local".to_string());
@@ -59,6 +63,14 @@ fn main() {
 
     let mut cfg = HttpConfig::local(&url, &model);
     cfg.api_key = std::env::var("NOVALOOP_API_KEY").ok();
+    cfg.response_format = match arg(&args, "--response-format").as_deref() {
+        None | Some("json_schema") => ResponseFormat::JsonSchema,
+        Some("json_object") => ResponseFormat::JsonObject,
+        Some(other) => {
+            eprintln!("--response-format must be json_schema or json_object, not {other}");
+            std::process::exit(2);
+        }
+    };
     let mut llm = HttpLlm::new(cfg);
 
     let record = match run_settling_task(&mut llm, &BaselineSimulator, world, &task, "settling-run")

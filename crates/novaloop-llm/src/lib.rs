@@ -15,6 +15,26 @@ use novaloop_core::proposal::{json_schema, LlmAdapter, LlmError, ModelInfo, Prop
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// How the proposal schema is sent in `response_format`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResponseFormat {
+    /// OpenAI form: `{"type": "json_schema", "json_schema": {"name", "strict", "schema"}}`.
+    /// Accepted by the llama.cpp C++ server.
+    JsonSchema,
+    /// Flatter form: `{"type": "json_object", "schema": ...}`. The only schema form
+    /// accepted by the llama-cpp-python server (0.3.38 rejects `json_schema` with HTTP 422).
+    JsonObject,
+}
+
+impl ResponseFormat {
+    fn label(self) -> &'static str {
+        match self {
+            ResponseFormat::JsonSchema => "json_schema",
+            ResponseFormat::JsonObject => "json_object",
+        }
+    }
+}
+
 /// Connection and sampling settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpConfig {
@@ -28,6 +48,7 @@ pub struct HttpConfig {
     pub seed: Option<u64>,
     pub max_tokens: u32,
     pub timeout: Duration,
+    pub response_format: ResponseFormat,
 }
 
 impl HttpConfig {
@@ -41,6 +62,7 @@ impl HttpConfig {
             seed: Some(0),
             max_tokens: 1024,
             timeout: Duration::from_secs(120),
+            response_format: ResponseFormat::JsonSchema,
         }
     }
 }
@@ -91,11 +113,14 @@ impl HttpLlm {
             ],
             "temperature": self.config.temperature,
             "max_tokens": self.config.max_tokens,
-            "response_format": {
+        });
+        body["response_format"] = match self.config.response_format {
+            ResponseFormat::JsonSchema => json!({
                 "type": "json_schema",
                 "json_schema": {"name": "proposal", "strict": true, "schema": json_schema()},
-            },
-        });
+            }),
+            ResponseFormat::JsonObject => json!({"type": "json_object", "schema": json_schema()}),
+        };
         if let Some(seed) = self.config.seed {
             body["seed"] = json!(seed);
         }
@@ -117,11 +142,12 @@ impl LlmAdapter for HttpLlm {
                 .clone()
                 .unwrap_or_else(|| "not yet reported by server".to_string()),
             settings: format!(
-                "endpoint {}; temperature {}; seed {}; max_tokens {}; response_format json_schema (proposal schema v{})",
+                "endpoint {}; temperature {}; seed {}; max_tokens {}; response_format {} (proposal schema v{})",
                 c.base_url,
                 c.temperature,
                 c.seed.map_or("none".to_string(), |s| s.to_string()),
                 c.max_tokens,
+                c.response_format.label(),
                 novaloop_core::proposal::PROPOSAL_SCHEMA_VERSION,
             ),
         }
@@ -455,6 +481,28 @@ mod tests {
         let started = std::time::Instant::now();
         assert!(llm.propose(&request()).is_err());
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn json_object_form_puts_the_schema_at_the_top_level() {
+        let mut cfg = HttpConfig::local("http://127.0.0.1:1", "m");
+        cfg.response_format = ResponseFormat::JsonObject;
+        let llm = HttpLlm::new(cfg);
+        let body = llm.request_body(&request());
+        assert_eq!(
+            body["response_format"],
+            json!({"type": "json_object", "schema": json_schema()})
+        );
+        assert!(llm
+            .model_info()
+            .settings
+            .contains("response_format json_object"));
+
+        let default = HttpLlm::new(HttpConfig::local("http://127.0.0.1:1", "m"));
+        assert!(default
+            .model_info()
+            .settings
+            .contains("response_format json_schema"));
     }
 
     #[test]

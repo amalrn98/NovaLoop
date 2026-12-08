@@ -21,6 +21,8 @@ cargo run -p novaloop-llm --example settling_task -- \
     --url http://127.0.0.1:8080 --model <any name> --out record.json
 ```
 
+For the llama-cpp-python server (`python -m llama_cpp.server`), add `--response-format json_object`: it rejects the default nested form with HTTP 422 (checked against version 0.3.38, see `experiments/2026-12-real-model-run/`).
+
 Options: `--target` (settling time in seconds, default 1.4), `--tolerance` (relative, default 0.05), `--max-iterations` (default 8). If the server needs a key, set `NOVALOOP_API_KEY`.
 
 The simulator is the RK4 baseline, so no MuJoCo library is needed.

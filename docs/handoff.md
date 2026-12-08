@@ -45,6 +45,13 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 
 ## Session log
 
+### 2026-12-08 (session 2, real-model run attempt)
+
+- Done: installed `llama-cpp-python[server]` 0.3.38 (CPU build) on the cloud container. Picked Qwen2.5-1.5B-Instruct Q4_K_M and Qwen3-4B-Instruct-2507 Q4_K_M (unsloth), both apache-2.0. Found that llama-cpp-python rejects the adapter's nested `response_format` form; added `ResponseFormat::JsonObject` and `--response-format json_object` with a test. Evidence in `experiments/2026-12-real-model-run/`.
+- Verified: fmt, clippy -D warnings and tests for the core and llm crates. The request-format finding was checked against llama-cpp-python's request validation, not on a model.
+- Not done: no model weights were downloaded (Hugging Face redirects to `us.aws.cdn.hf.co`; after that host was allowed, downloads were refused by the session's automated permission check). No real-model run, so the Phase 2 item stays open.
+- Next: get a GGUF file onto the machine (owner upload, or a session where the download is permitted) and run the commands in the experiment README.
+
 ### 2026-12-03 (session 1, remaining items and public release)
 
 - Done: `run_settling_task_on_graph` (graph in, record and checked graph history out). `optimize_coordinate` for several variables, with a two-variable reference problem checked against the closed form. A second graph schema (`two_mass_chain`) showing the graph is not tied to one system. SECURITY.md, README and CONTRIBUTING updated for the public repository.

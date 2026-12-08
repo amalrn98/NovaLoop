@@ -1,0 +1,4 @@
+REJECTED json_schema | 1 validation error for CreateChatCompletionRequest response_format.type Input should be 'text' or 'json_object' [type=literal_error, input_value='json_schema', input_type=str] For
+ACCEPTED json_object
+Name: llama_cpp_python
+Version: 0.3.38
