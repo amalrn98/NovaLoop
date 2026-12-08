@@ -45,6 +45,13 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 
 ## Session log
 
+### 2026-12-08 (session 2, cleanups and live graph)
+
+- Done: removed the committed `MUJOCO_LOG.TXT` and ignored it; fixed stale status lines in the README and prototype spec. Added `orchestrator::StepHook` and `run_settling_task_with_hook`; `graph_link::GraphHook` commits each simulated iteration to the world graph while the loop runs. `run_settling_task_on_graph` now uses it and also checks the live history equals the replay of the record. Started a separate cloud session on branch `claude/real-model-run` for the real-model run on CPU.
+- Verified: core tests (99) and clippy on the core and LLM crates. New tests: the graph holds each accepted damping value at the iteration it was simulated, rejected replies add no version, and a refusing hook stops the run with the step kept in the record.
+- Not verified: MuJoCo crate tests were not run in this session (its code is unchanged and uses the unchanged `run_settling_task`).
+- Still open: the model is still given the Phase 1 world state, not the graph itself. Changing what the model sees changes the prompt, so it should wait for the real-model results.
+
 ### 2026-12-03 (session 1, remaining items and public release)
 
 - Done: `run_settling_task_on_graph` (graph in, record and checked graph history out). `optimize_coordinate` for several variables, with a two-variable reference problem checked against the closed form. A second graph schema (`two_mass_chain`) showing the graph is not tied to one system. SECURITY.md, README and CONTRIBUTING updated for the public repository.

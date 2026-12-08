@@ -32,7 +32,7 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | Engineering workflows (design variables, constraints, sweeps, ranking, 1-D and coordinate-search optimizers) | Implemented and tested against closed-form reference problems on the baseline simulator; the 1-D problem is also checked on MuJoCo |
 | Scientific exploration (hypotheses, predictions with uncertainty, discriminating experiments, evidence-labeled comparison) | Implemented and tested on simulated data only; no empirical data has been used |
 | 3D/spatial layer | No separate layer; scene objects are MuJoCo bodies and joints |
-| Link between the model-loop record and the world graph | `graph_link::run_settling_task_on_graph` takes a graph, runs the loop, and returns the record with a graph history checked against it at every step. The loop itself still runs on the Phase 1 world state |
+| Link between the model-loop record and the world graph | `graph_link::run_settling_task_on_graph` takes a graph and updates it live: each simulated iteration is committed to the graph before the next request, and the graph must match the simulated state or the run stops. Afterwards the history is rebuilt from the record and must equal the live one. The model still receives the Phase 1 world state derived from the graph |
 
 To try a real model, see [docs/running-with-a-model.md](docs/running-with-a-model.md).
 

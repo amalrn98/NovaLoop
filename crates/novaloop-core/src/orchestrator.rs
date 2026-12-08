@@ -32,6 +32,36 @@ pub trait Simulator {
     fn simulate(&self, world: &WorldState, config: &SimConfig) -> SimulationRun;
 }
 
+/// Called after every simulated iteration, before the next request. A world
+/// model can follow the loop step by step this way. An `Err` stops the run;
+/// the record keeps everything up to that point and names the reason.
+pub trait StepHook {
+    fn on_simulated(&mut self, step: &SimulatedStep<'_>) -> Result<(), String>;
+}
+
+/// What a [`StepHook`] sees for one simulated iteration.
+#[derive(Debug, Clone, Copy)]
+pub struct SimulatedStep<'a> {
+    pub record_id: &'a str,
+    pub iteration: u32,
+    pub model_name: &'a str,
+    /// The accepted world state that was simulated.
+    pub world_state: &'a WorldState,
+    /// Index of the run in `ExperimentRecord::simulation_runs`.
+    pub simulation_run_index: usize,
+    pub run: &'a SimulationRun,
+}
+
+/// A [`StepHook`] that does nothing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoHook;
+
+impl StepHook for NoHook {
+    fn on_simulated(&mut self, _step: &SimulatedStep<'_>) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 /// The RK4 baseline as a [`Simulator`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BaselineSimulator;
@@ -130,6 +160,20 @@ pub fn run_settling_task(
     initial: WorldState,
     task: &SettlingTask,
     record_id: &str,
+) -> Result<ExperimentRecord, TaskError> {
+    run_settling_task_with_hook(llm, simulator, initial, task, record_id, &mut NoHook)
+}
+
+/// [`run_settling_task`] with a hook called after every simulated iteration.
+/// If the hook refuses a step, the run stops there and the stopping reason
+/// says why; the step itself stays in the record.
+pub fn run_settling_task_with_hook(
+    llm: &mut dyn LlmAdapter,
+    simulator: &dyn Simulator,
+    initial: WorldState,
+    task: &SettlingTask,
+    record_id: &str,
+    hook: &mut dyn StepHook,
 ) -> Result<ExperimentRecord, TaskError> {
     task.check()?;
     let objective = task.objective();
@@ -240,6 +284,15 @@ pub fn run_settling_task(
             },
         });
         record.simulation_runs.push(run);
+        let simulation_run_index = record.simulation_runs.len() - 1;
+        let hook_result = hook.on_simulated(&SimulatedStep {
+            record_id,
+            iteration: i,
+            model_name: &model.name,
+            world_state: &next,
+            simulation_run_index,
+            run: &record.simulation_runs[simulation_run_index],
+        });
         record.iterations.push(IterationRecord {
             iteration: i,
             model,
@@ -248,11 +301,16 @@ pub fn run_settling_task(
                 proposal,
                 world_state_version: next.state_version,
                 prediction_index,
-                simulation_run_index: record.simulation_runs.len() - 1,
+                simulation_run_index,
                 target_met,
             },
         });
         current = next;
+
+        if let Err(reason) = hook_result {
+            record.stopping_reason = Some(format!("world model refused iteration {i}: {reason}"));
+            break;
+        }
 
         if target_met {
             record.stopping_reason = Some(format!("target met at iteration {i}"));
@@ -613,6 +671,40 @@ mod tests {
             }
         ));
         assert!(record.iterations.len() >= 2);
+    }
+
+    #[test]
+    fn a_refusing_hook_stops_the_run_and_keeps_the_step() {
+        struct RefuseSecond;
+        impl StepHook for RefuseSecond {
+            fn on_simulated(&mut self, step: &SimulatedStep<'_>) -> Result<(), String> {
+                if step.iteration == 2 {
+                    Err("test refusal".to_string())
+                } else {
+                    Ok(())
+                }
+            }
+        }
+        let w = initial();
+        let mut llm = ScriptedAdapter::new(vec![
+            text_for(&w, 3.0),
+            text_for(&w, 4.0),
+            text_for(&w, 5.25),
+        ]);
+        let record = run_settling_task_with_hook(
+            &mut llm,
+            &BaselineSimulator,
+            w,
+            &task(),
+            "hook",
+            &mut RefuseSecond,
+        )
+        .unwrap();
+        assert_eq!(record.iterations.len(), 2);
+        assert_eq!(record.simulation_runs.len(), 2);
+        let reason = record.stopping_reason.as_deref().unwrap();
+        assert!(reason.contains("refused iteration 2"), "{reason}");
+        assert!(reason.contains("test refusal"), "{reason}");
     }
 
     #[test]

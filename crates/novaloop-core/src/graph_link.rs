@@ -7,7 +7,8 @@
 //! recorded as simulated observations, with the run named in the provenance.
 //! After every step the graph is checked against the world state the record
 //! stored for that version, so the two representations cannot drift apart
-//! without an error.
+//! without an error. [`GraphHook`] does the same step by step while the loop
+//! runs, so the graph is current at every iteration, not only afterwards.
 //!
 //! Requests that failed, could not be parsed or were rejected changed no
 //! state and add no graph version; they stay visible in the record.
@@ -16,9 +17,12 @@ use crate::graph::{
     apply, observation_transitions, GraphConversionError, GraphHistory, GraphIssue, ObservationMap,
     Provenance, Schema, Transition, WorldGraph,
 };
-use crate::orchestrator::{run_settling_task, SettlingTask, Simulator, TaskError};
+use crate::orchestrator::{
+    run_settling_task_with_hook, SettlingTask, SimulatedStep, Simulator, StepHook, TaskError,
+};
 use crate::proposal::LlmAdapter;
-use crate::record::{ExperimentRecord, IterationOutcome, RunOutcome};
+use crate::record::{ExperimentRecord, IterationOutcome, RunOutcome, SimulationRun};
+use crate::reference::MassSpringDamper;
 use crate::units::{Quantity, Unit};
 use std::fmt;
 
@@ -73,6 +77,66 @@ fn set(entity: &str, property: &str, value: f64, unit: Unit, source: &str) -> Tr
     }
 }
 
+enum StepError {
+    Graph(Vec<GraphIssue>),
+    Diverged(String),
+}
+
+/// Transitions that move the graph to the simulated `system` and record the
+/// run's observations, checked so that the resulting graph describes exactly
+/// `system`. Only parameters that changed are written, so the history shows
+/// real changes. Changes and results go into one version; a parameter change
+/// alone would leave stale results.
+fn step_transitions(
+    current: &WorldGraph,
+    schema: &Schema,
+    system: &MassSpringDamper,
+    run: &SimulationRun,
+    run_id: &str,
+    source: &str,
+) -> Result<Vec<Transition>, StepError> {
+    let mut transitions = Vec::new();
+    let wanted = [
+        ("mass", "mass", system.mass_kg, Unit::Kilogram),
+        (
+            "spring",
+            "stiffness",
+            system.stiffness_n_per_m,
+            Unit::NewtonPerMetre,
+        ),
+        (
+            "damper",
+            "damping",
+            system.damping_n_s_per_m,
+            Unit::NewtonSecondPerMetre,
+        ),
+        ("mass", "displacement", system.x0_m, Unit::Metre),
+        ("mass", "velocity", system.v0_m_per_s, Unit::MetrePerSecond),
+    ];
+    for (entity, property, value, unit) in wanted {
+        if current.value(entity, property, unit) != Some(value) {
+            transitions.push(set(entity, property, value, unit, source));
+        }
+    }
+    if let RunOutcome::Completed { observations, .. } = &run.outcome {
+        let prov = Provenance::Simulated {
+            run_id: run_id.to_string(),
+        };
+        let map = ObservationMap::mass_spring_damper();
+        transitions.extend(observation_transitions(&map, observations, &prov, None).0);
+    }
+    let next = apply(current, schema, &transitions).map_err(StepError::Graph)?;
+    let graph_system = next
+        .to_mass_spring_damper()
+        .map_err(|e| StepError::Diverged(e.to_string()))?;
+    if graph_system != *system {
+        return Err(StepError::Diverged(format!(
+            "graph has {graph_system:?}, record has {system:?}"
+        )));
+    }
+    Ok(transitions)
+}
+
 /// Rebuild the record's history as graph versions. `initial` must describe the
 /// same system as the record's initial world state.
 pub fn replay_into_graph(
@@ -92,7 +156,6 @@ pub fn replay_into_graph(
             "graph has {start:?}, record has {recorded:?}"
         )));
     }
-    let map = ObservationMap::mass_spring_damper();
     let mut history = GraphHistory::new(initial.clone(), schema).map_err(ReplayError::Graph)?;
     for it in &record.iterations {
         let IterationOutcome::Simulated {
@@ -122,52 +185,17 @@ pub fn replay_into_graph(
                 ReplayError::BrokenRecord(format!("no simulation run {simulation_run_index}"))
             })?;
         let source = format!("{} iteration {}", it.model.name, it.iteration);
-        let current = history.current();
-        let mut transitions = Vec::new();
-        // Only parameters that changed are written, so the history shows real changes.
-        let wanted = [
-            ("mass", "mass", system.mass_kg, Unit::Kilogram),
-            (
-                "spring",
-                "stiffness",
-                system.stiffness_n_per_m,
-                Unit::NewtonPerMetre,
-            ),
-            (
-                "damper",
-                "damping",
-                system.damping_n_s_per_m,
-                Unit::NewtonSecondPerMetre,
-            ),
-            ("mass", "displacement", system.x0_m, Unit::Metre),
-            ("mass", "velocity", system.v0_m_per_s, Unit::MetrePerSecond),
-        ];
-        for (entity, property, value, unit) in wanted {
-            if current.value(entity, property, unit) != Some(value) {
-                transitions.push(set(entity, property, value, unit, &source));
-            }
-        }
-        if let RunOutcome::Completed { observations, .. } = &run.outcome {
-            let prov = Provenance::Simulated {
-                run_id: format!("{}/run-{}", record.record_id, simulation_run_index),
-            };
-            transitions.extend(observation_transitions(&map, observations, &prov, None).0);
-        }
-        // Changes first, so results are recorded against the new parameters. They
-        // go into one version; a parameter change alone would leave stale results.
-        let next = apply(current, schema, &transitions).map_err(ReplayError::Graph)?;
-        let graph_system = next
-            .to_mass_spring_damper()
-            .map_err(|e| ReplayError::Diverged {
-                iteration: it.iteration,
-                detail: e.to_string(),
-            })?;
-        if graph_system != system {
-            return Err(ReplayError::Diverged {
-                iteration: it.iteration,
-                detail: format!("graph has {graph_system:?}, record has {system:?}"),
-            });
-        }
+        let run_id = format!("{}/run-{}", record.record_id, simulation_run_index);
+        let transitions =
+            step_transitions(history.current(), schema, &system, run, &run_id, &source).map_err(
+                |e| match e {
+                    StepError::Graph(issues) => ReplayError::Graph(issues),
+                    StepError::Diverged(detail) => ReplayError::Diverged {
+                        iteration: it.iteration,
+                        detail,
+                    },
+                },
+            )?;
         history
             .commit(schema, transitions)
             .map_err(ReplayError::Graph)?;
@@ -175,33 +203,116 @@ pub fn replay_into_graph(
     Ok(history)
 }
 
+/// A [`StepHook`] that keeps a [`GraphHistory`] in step with the loop: every
+/// simulated iteration is committed to the graph as it happens, and the
+/// graph must then describe exactly the simulated world state. If the graph
+/// refuses a step, the loop stops there.
+#[derive(Debug, Clone)]
+pub struct GraphHook {
+    schema: Schema,
+    history: GraphHistory,
+}
+
+impl GraphHook {
+    pub fn new(initial: WorldGraph, schema: &Schema) -> Result<GraphHook, Vec<GraphIssue>> {
+        Ok(GraphHook {
+            schema: schema.clone(),
+            history: GraphHistory::new(initial, schema)?,
+        })
+    }
+
+    pub fn history(&self) -> &GraphHistory {
+        &self.history
+    }
+
+    pub fn into_history(self) -> GraphHistory {
+        self.history
+    }
+}
+
+impl StepHook for GraphHook {
+    fn on_simulated(&mut self, step: &SimulatedStep<'_>) -> Result<(), String> {
+        let system = step
+            .world_state
+            .to_mass_spring_damper()
+            .map_err(|e| e.to_string())?;
+        let source = format!("{} iteration {}", step.model_name, step.iteration);
+        let run_id = format!("{}/run-{}", step.record_id, step.simulation_run_index);
+        let transitions = step_transitions(
+            self.history.current(),
+            &self.schema,
+            &system,
+            step.run,
+            &run_id,
+            &source,
+        )
+        .map_err(|e| match e {
+            StepError::Graph(issues) => issues
+                .iter()
+                .map(|i| i.to_string())
+                .collect::<Vec<_>>()
+                .join("; "),
+            StepError::Diverged(d) => d,
+        })?;
+        self.history
+            .commit(&self.schema, transitions)
+            .map_err(|issues| {
+                issues
+                    .iter()
+                    .map(|i| i.to_string())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+        Ok(())
+    }
+}
+
 /// Failure of [`run_settling_task_on_graph`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum GraphTaskError {
     /// The starting graph could not be turned into a world state.
     Graph(GraphConversionError),
+    /// The starting graph does not validate against the schema.
+    InvalidGraph(Vec<GraphIssue>),
     Task(TaskError),
-    /// The finished record does not match the graph history built from it.
+    /// Rebuilding the history from the finished record failed.
     Replay(ReplayError),
+    /// The graph history kept during the run differs from the one rebuilt
+    /// from the record afterwards.
+    LiveAndReplayDiffer,
 }
 
 impl fmt::Display for GraphTaskError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             GraphTaskError::Graph(e) => write!(f, "{e}"),
+            GraphTaskError::InvalidGraph(issues) => {
+                write!(f, "starting graph is invalid: ")?;
+                for (i, issue) in issues.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, "; ")?;
+                    }
+                    write!(f, "{issue}")?;
+                }
+                Ok(())
+            }
             GraphTaskError::Task(e) => write!(f, "{e}"),
             GraphTaskError::Replay(e) => write!(f, "{e}"),
+            GraphTaskError::LiveAndReplayDiffer => write!(
+                f,
+                "graph history kept during the run differs from the replay of the record"
+            ),
         }
     }
 }
 
 impl std::error::Error for GraphTaskError {}
 
-/// Run the settling-time loop starting from a world graph and return the
-/// record together with the graph history it produced. The history is built
-/// from the finished record and checked against it, so a successful return
-/// means the graph and the record agree at every accepted step. The loop
-/// itself still runs on the Phase 1 world state.
+/// Run the settling-time loop starting from a world graph. The graph is
+/// updated live: each simulated iteration is committed to it before the next
+/// request, through [`GraphHook`]. After the run the history is rebuilt from
+/// the record and must equal the live one. The model still receives the
+/// Phase 1 world state derived from the graph, so its prompt is unchanged.
 pub fn run_settling_task_on_graph(
     llm: &mut dyn LlmAdapter,
     simulator: &dyn Simulator,
@@ -211,17 +322,24 @@ pub fn run_settling_task_on_graph(
     record_id: &str,
 ) -> Result<(ExperimentRecord, GraphHistory), GraphTaskError> {
     let world = initial.to_world_state().map_err(GraphTaskError::Graph)?;
-    let record =
-        run_settling_task(llm, simulator, world, task, record_id).map_err(GraphTaskError::Task)?;
-    let history = replay_into_graph(initial, schema, &record).map_err(GraphTaskError::Replay)?;
-    Ok((record, history))
+    let mut hook = GraphHook::new(initial.clone(), schema).map_err(GraphTaskError::InvalidGraph)?;
+    let record = run_settling_task_with_hook(llm, simulator, world, task, record_id, &mut hook)
+        .map_err(GraphTaskError::Task)?;
+    let live = hook.into_history();
+    let replayed = replay_into_graph(initial, schema, &record).map_err(GraphTaskError::Replay)?;
+    if live != replayed {
+        return Err(GraphTaskError::LiveAndReplayDiffer);
+    }
+    Ok((record, live))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::baseline::SimConfig;
-    use crate::orchestrator::{run_settling_task, BaselineSimulator, SettlingTask};
+    use crate::orchestrator::{
+        run_settling_task, run_settling_task_with_hook, BaselineSimulator, SettlingTask,
+    };
     use crate::proposal::{
         Limits, Parameter, ParameterChange, PredictedValue, Proposal, ScriptedAdapter,
         PROPOSAL_SCHEMA_VERSION,
@@ -389,8 +507,58 @@ mod tests {
                 &task,
                 "bad"
             ),
-            Err(GraphTaskError::Graph(_))
+            Err(GraphTaskError::Graph(_)) | Err(GraphTaskError::InvalidGraph(_))
         ));
+    }
+
+    #[test]
+    fn the_graph_is_current_at_every_iteration() {
+        struct Watch {
+            inner: GraphHook,
+            seen: Vec<(u32, Option<f64>, u64)>,
+        }
+        impl StepHook for Watch {
+            fn on_simulated(&mut self, step: &SimulatedStep<'_>) -> Result<(), String> {
+                self.inner.on_simulated(step)?;
+                let g = self.inner.history().current();
+                self.seen.push((
+                    step.iteration,
+                    g.value("damper", "damping", Unit::NewtonSecondPerMetre),
+                    g.version,
+                ));
+                Ok(())
+            }
+        }
+        let task = SettlingTask {
+            target_settling_time_s: 1.4,
+            tolerance_rel: 0.05,
+            max_iterations: 10,
+            sim: SimConfig {
+                dt_s: 1e-3,
+                t_end_s: 10.0,
+            },
+            limits: Limits::damping_only(),
+        };
+        let schema = Schema::mass_spring_damper();
+        let mut hook = Watch {
+            inner: GraphHook::new(graph(), &schema).unwrap(),
+            seen: vec![],
+        };
+        // The middle reply is out of range: it is rejected and adds no graph version.
+        let mut llm = ScriptedAdapter::new(vec![reply(4.0), reply(500.0), reply(5.25)]);
+        let w = graph().to_world_state().unwrap();
+        let record =
+            run_settling_task_with_hook(&mut llm, &BaselineSimulator, w, &task, "live", &mut hook)
+                .unwrap();
+        assert_eq!(record.iterations.len(), 3);
+        let v0 = graph().version;
+        assert_eq!(
+            hook.seen,
+            vec![(1, Some(4.0), v0 + 1), (3, Some(5.25), v0 + 2)]
+        );
+        // Observations from each run are in the graph with simulated provenance.
+        let replayed = replay_into_graph(&graph(), &schema, &record).unwrap();
+        assert_eq!(&replayed, hook.inner.history());
     }
 
     #[test]
