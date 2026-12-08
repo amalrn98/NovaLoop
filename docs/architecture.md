@@ -89,6 +89,14 @@ Controls the iteration lifecycle:
 
 The orchestrator should enforce iteration limits, resource limits, reproducibility, and explicit error handling.
 
+Each feedback entry the model receives must be self-contained, so that a result can be traced to its cause without relying on the model's memory of earlier turns. In the implemented loop (`orchestrator::run_settling_task`) a simulated entry carries:
+- `applied`: the change that was simulated.
+- `goal`: the task's comparison of the relevant observation with its target (observed, target, relative error, tolerance, and `met`, `above_target` or `below_target`).
+- `repeat_of_iteration`: set when the same system was already simulated.
+- The normalized observations and notes.
+
+Rejected entries carry the proposed change when the reply could be parsed. A failed model call (no reply, a reply cut off at the token limit) is recorded and reported back as a `ModelError` entry. The run stops after `MAX_CONSECUTIVE_MODEL_ERRORS` (2) failures in a row.
+
 ### Evaluation and experiment records
 
 Each run should record enough information to reproduce and interpret it:

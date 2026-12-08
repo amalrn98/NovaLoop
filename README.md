@@ -5,6 +5,8 @@
 [![CI](https://github.com/amalrn98/NovaLoop/actions/workflows/ci.yml/badge.svg)](https://github.com/amalrn98/NovaLoop/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
+> **Research prototype.** NovaLoop is built to test whether this loop can be made sound, traceable and safe to iterate. It is not a finished product. The current work hardens the core feedback loop on one small physical system; capability depends heavily on the language model plugged into it, and only small models on a CPU have been tried so far.
+
 NovaLoop is a research and engineering project. A compact language model proposes hypotheses and design changes. A world model holds a structured description of the system. A physics simulator evaluates the proposal under explicit conditions. The results come back as structured feedback, and the language model revises its next proposal.
 
 The project has two connected aims:
@@ -14,7 +16,7 @@ The project has two connected aims:
 
 ## Status
 
-NovaLoop is public and open source under the Apache License 2.0. It is an early research prototype: the full pipeline is built and tested on one small system (a mass-spring-damper) with mock and simulated inputs. No real language model has been run yet, and no empirical data has been used. Treat results as simulation results, not validated findings.
+NovaLoop is public and open source under the Apache License 2.0. It is an early research prototype: the full pipeline is built and tested on one small system (a mass-spring-damper) with simulated inputs. The loop has been run against two small real language models on a CPU (see [First real-model run](#first-real-model-run)). No empirical data has been used. Treat results as simulation results, not validated findings.
 
 NovaLoop is at an early prototype stage. What exists and what does not:
 
@@ -26,8 +28,8 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 | Feedback normalizer (units, diagnostics, derived observations) | Implemented and tested |
 | Experiment records (prediction, simulation, observation, validation kept separate; JSON round trip) | Implemented and tested |
 | Physics-engine adapter (MuJoCo) | Implemented for the mass-spring-damper and validated against the analytical solution ([decision 0002](docs/decisions/0002-physics-engine-selection.md)) |
-| LLM adapter | HTTP adapter for OpenAI-compatible servers implemented and tested against a mock server. Not yet run against a real model; the model is not chosen |
-| Orchestrator for the bounded Phase 2 task (choose damping to reach a settling time) | Implemented and tested with a stub and scripted replies. Not yet run with a real model |
+| LLM adapter | HTTP adapter for OpenAI-compatible servers. Tested against a mock server and run against the llama.cpp server with two small models; supports both `response_format` schema forms |
+| Orchestrator for the bounded Phase 2 task (choose damping to reach a settling time) | Implemented and tested with a stub and scripted replies; run with two real models. Feedback names the simulated change, its distance from the goal, and repeats; a single failed model reply is reported back instead of ending the run |
 | World model (schema-checked property graph with provenance, versioned history, simulator bindings, consistency check) | Implemented and tested for the mass-spring-damper ([decision 0005](docs/decisions/0005-world-model-representation.md)) |
 | Engineering workflows (design variables, constraints, sweeps, ranking, 1-D and coordinate-search optimizers) | Implemented and tested against closed-form reference problems on the baseline simulator; the 1-D problem is also checked on MuJoCo |
 | Scientific exploration (hypotheses, predictions with uncertainty, discriminating experiments, evidence-labeled comparison) | Implemented and tested on simulated data only; no empirical data has been used |
@@ -36,7 +38,18 @@ NovaLoop is at an early prototype stage. What exists and what does not:
 
 To try a real model, see [docs/running-with-a-model.md](docs/running-with-a-model.md).
 
-The implementation language is Rust and the physics engine is MuJoCo. The language model runs as a separate server behind an HTTP adapter; the first model is Qwen3-4B-Instruct-2507 (provisional until a real run), and there is no separate 3D framework.
+The implementation language is Rust and the physics engine is MuJoCo. The language model runs as a separate server behind an HTTP adapter; the first model is Qwen3-4B-Instruct-2507 (provisional), and there is no separate 3D framework.
+
+## First real-model run
+
+On 2026-12-08 the settling-time task ran against Qwen2.5-1.5B-Instruct and Qwen3-4B-Instruct-2507, both 4-bit quantized, on the llama.cpp server on a 4-CPU machine. Records, printed output and analysis are in [experiments/2026-12-real-model-run/](experiments/2026-12-real-model-run/).
+
+| Model | Iterations | Closest settling time (target 1.4 s ± 5 %) | Behaviour |
+|---|---|---|---|
+| Qwen2.5-1.5B | 6 and 8 | 0.575 s | Alternated between two values |
+| Qwen3-4B | 8 and 8 | 1.488 s | Revised every iteration, kept raising damping past the target |
+
+What this shows: the loop works end to end with a real model. Every reply was valid JSON within the limits, and every proposal, prediction and simulation was recorded. What it does not show: what a capable model can do. These are small models on a CPU, chosen to test the plumbing. The run also exposed a gap in the loop itself: feedback did not say which damping produced each result. That gap is now closed (see the status table); the run predates the fix.
 
 ## How the loop works
 
@@ -125,7 +138,9 @@ docs/
   handoff.md              Current state and next steps (read first when resuming)
   working-agreement.md    How decisions are made on this project
   decisions/              Decision records
+experiments/              Recorded runs with real models
 .github/workflows/ci.yml  Format, lint, test
+.github/workflows/real-model-run.yml  Runs the task against real models on a GitHub-hosted CPU runner
 ```
 
 ## Getting started
@@ -155,7 +170,7 @@ CI runs the last three commands plus the library setup on every push to `main` a
 |---|---|---|
 | 0 | Foundations: language, problem, schemas | Done |
 | 1 | Minimal physical loop without an LLM | Core items done; being closed out |
-| 2 | Language-model integration through a structured proposal interface | In progress: proposal schema, validation, HTTP adapter, orchestrator and recording done; real-model run outstanding |
+| 2 | Language-model integration through a structured proposal interface | Done: schema, validation, HTTP adapter, orchestrator, recording, and a first run with real models (target not reached) |
 | 3 | World-model development | Done for the prototype schema |
 | 4 | Engineering workflows | Done for the prototype problem |
 | 5 | Scientific exploration | Mechanisms done; domain modules deliberately not started |

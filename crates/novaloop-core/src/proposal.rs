@@ -486,18 +486,89 @@ pub struct Feedback {
     pub outcome: FeedbackOutcome,
 }
 
+/// Where an observation stands relative to the goal of the task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GoalStatus {
+    /// Within the tolerance.
+    Met,
+    /// Above the target and outside the tolerance.
+    AboveTarget,
+    /// Below the target and outside the tolerance.
+    BelowTarget,
+}
+
+/// The task's own comparison of one observation with its target.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GoalCheck {
+    /// Name of the observation that is compared, for example `settling_time`.
+    pub observation: String,
+    pub observed: Quantity,
+    pub target: Quantity,
+    /// |observed - target| / |target|.
+    pub relative_error: f64,
+    pub tolerance_rel: f64,
+    pub status: GoalStatus,
+}
+
+impl GoalCheck {
+    /// Compare `observed` with `target`. Both must be in the same unit.
+    pub fn new(
+        observation: &str,
+        observed: Quantity,
+        target: Quantity,
+        tolerance_rel: f64,
+    ) -> GoalCheck {
+        let relative_error = (observed.value - target.value).abs() / target.value.abs();
+        let status = if relative_error <= tolerance_rel {
+            GoalStatus::Met
+        } else if observed.value > target.value {
+            GoalStatus::AboveTarget
+        } else {
+            GoalStatus::BelowTarget
+        };
+        GoalCheck {
+            observation: observation.to_string(),
+            observed,
+            target,
+            relative_error,
+            tolerance_rel,
+            status,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status")]
 pub enum FeedbackOutcome {
-    /// The proposal was simulated. Observations are the normalized values.
+    /// The proposal was simulated. `applied` is what was changed for this run,
+    /// so each result can be traced to the values that produced it.
+    /// Observations are the normalized values.
     Simulated {
+        applied: Vec<ParameterChange>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        goal: Option<GoalCheck>,
+        /// Set when the simulated system is identical to the one simulated in
+        /// this earlier iteration.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repeat_of_iteration: Option<u32>,
         observations: Vec<NamedQuantity>,
         notes: Vec<String>,
     },
-    /// The proposal was rejected before simulation.
-    Rejected { reasons: Vec<String> },
+    /// The proposal was rejected before simulation. `proposed` holds the
+    /// changes when the reply could be parsed.
+    Rejected {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        proposed: Vec<ParameterChange>,
+        reasons: Vec<String>,
+    },
     /// The simulation ran and failed.
-    SimulationFailed { error: String },
+    SimulationFailed {
+        applied: Vec<ParameterChange>,
+        error: String,
+    },
+    /// No usable reply was received, for example because it was cut off.
+    ModelError { error: String },
 }
 
 /// Failure to obtain text from the model (not a bad proposal).
@@ -869,6 +940,7 @@ mod tests {
         let f = Feedback {
             iteration: 1,
             outcome: FeedbackOutcome::Rejected {
+                proposed: vec![],
                 reasons: vec!["out of range".to_string()],
             },
         };

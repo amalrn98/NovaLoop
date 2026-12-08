@@ -2,6 +2,10 @@
 
 The settling-time task was run against two real language models on a CPU. Both models ran for several iterations, received simulation feedback, and changed their proposals. Neither reached the target.
 
+## How to read these results
+
+This run tested the loop, not the models' potential. Both models are small (1.5B and 4B parameters), quantized to 4 bits, and ran on a 4-CPU machine with no GPU. They were chosen because they fit that hardware. The results say that the loop works end to end with a real model and show where the loop itself was weak. They say little about what a capable model would do in the same loop, and they are not a benchmark of these models either (one run per setting, one task, one prompt). No further runs on this class of model and hardware are planned.
+
 ## Setup
 
 | Item | Value |
@@ -43,7 +47,7 @@ Printed output: `runs/*/run-output.txt`. Full records (raw model text, predictio
 
 ## Finding: the feedback does not say which damping produced each result
 
-`FeedbackOutcome::Simulated` carries the observations and notes of each run but not the change that was simulated. The current damping appears only in the world state, so the model has to remember or reconstruct which value gave which settling time. The 4B model's rationales show exactly this failure: they assign observed settling times to damping values that were never tested. Adding the applied change (or the parameter value) to each feedback entry is a small change and is the obvious next step before drawing conclusions about the models.
+`FeedbackOutcome::Simulated` carries the observations and notes of each run but not the change that was simulated. The current damping appears only in the world state, so the model has to remember or reconstruct which value gave which settling time. The 4B model's rationales show exactly this failure: they assign observed settling times to damping values that were never tested. **Fixed after this run.** Each simulated feedback entry now carries the applied change, the task's goal check (relative error, and whether the result is above or below the target) and a flag when the same system was already simulated. A single failed model reply is reported back instead of ending the run. See `docs/architecture.md`, Orchestrator. The runs above used the earlier feedback format.
 
 A second observation: the target has two solutions. One is underdamped (c ≈ 5.25) and the other overdamped (somewhere between 30 and 40 N s/m, where the settling time crosses 1.4 s). The 4B model's trend from 30 to 40 was approaching the overdamped one. The prototype spec names only the underdamped value.
 

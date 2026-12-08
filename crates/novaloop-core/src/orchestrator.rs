@@ -11,7 +11,8 @@
 use crate::baseline::{SimConfig, SimError};
 use crate::normalize::SETTLING_BAND_REL;
 use crate::proposal::{
-    apply, validate, Feedback, FeedbackOutcome, Limits, LlmAdapter, Proposal, ProposalRequest,
+    apply, validate, Feedback, FeedbackOutcome, GoalCheck, Limits, LlmAdapter, ParameterChange,
+    Proposal, ProposalRequest,
 };
 use crate::record::{
     ExperimentRecord, IterationOutcome, IterationRecord, RecordError, RunOutcome, SimulationRun,
@@ -23,6 +24,11 @@ use std::fmt;
 
 /// Resource limit on the number of requests to the model in one run.
 pub const MAX_ITERATIONS: u32 = 50;
+
+/// The run stops after this many model errors in a row (no reply, a reply cut
+/// off at the token limit, an HTTP error). A single error is recorded, reported
+/// back to the model, and the run continues.
+pub const MAX_CONSECUTIVE_MODEL_ERRORS: u32 = 2;
 
 /// Name of the settling-time observation produced by the normalizer.
 const SETTLING_TIME: &str = "settling_time";
@@ -103,7 +109,9 @@ impl SettlingTask {
             "Choose the damping coefficient so that the response settles in {} s, within {} percent. \
 Settling time is the first time after which the displacement stays within {} percent of the \
 initial displacement. Change only what the limits allow. Each reply is checked, simulated, and \
-the observed values are returned to you.",
+the observed values are returned to you. Each feedback entry names the change that was \
+simulated (`applied`), how the result compares with the target (`goal`), and whether the same \
+system was already simulated (`repeat_of_iteration`). Use all earlier entries, not only the last.",
             self.target_settling_time_s,
             self.tolerance_rel * 100.0,
             SETTLING_BAND_REL * 100.0
@@ -111,14 +119,32 @@ the observed values are returned to you.",
     }
 }
 
-fn settling_time(run: &SimulationRun) -> Option<f64> {
+fn settling_time(run: &SimulationRun) -> Option<Quantity> {
     match &run.outcome {
         RunOutcome::Completed { observations, .. } => observations
             .iter()
             .find(|o| o.name == SETTLING_TIME)
-            .map(|o| o.quantity.value),
+            .map(|o| o.quantity),
         RunOutcome::Failed { .. } => None,
     }
+}
+
+/// The iteration that already simulated an identical system, if any.
+fn earlier_identical(record: &ExperimentRecord, next: &WorldState) -> Option<u32> {
+    let sys = next.to_mass_spring_damper().ok()?;
+    record.iterations.iter().find_map(|it| match &it.outcome {
+        IterationOutcome::Simulated {
+            world_state_version,
+            ..
+        } => record
+            .world_states
+            .iter()
+            .find(|w| w.state_version == *world_state_version)
+            .and_then(|w| w.to_mass_spring_damper().ok())
+            .filter(|s| *s == sys)
+            .map(|_| it.iteration),
+        _ => None,
+    })
 }
 
 /// Run the loop and return the complete record. A failure of the model or the
@@ -137,6 +163,7 @@ pub fn run_settling_task(
     let mut current = initial;
     let mut feedback: Vec<Feedback> = vec![];
     let mut last_error: Option<f64> = None;
+    let mut consecutive_model_errors = 0u32;
 
     for i in 1..=task.max_iterations {
         let request = ProposalRequest {
@@ -149,7 +176,10 @@ pub fn run_settling_task(
         let model = llm.model_info();
 
         let raw = match raw {
-            Ok(text) => text,
+            Ok(text) => {
+                consecutive_model_errors = 0;
+                text
+            }
             Err(e) => {
                 record.iterations.push(IterationRecord {
                     iteration: i,
@@ -159,38 +189,52 @@ pub fn run_settling_task(
                         error: e.to_string(),
                     },
                 });
-                record.stopping_reason = Some(format!("model error at iteration {i}: {e}"));
-                break;
+                consecutive_model_errors += 1;
+                if consecutive_model_errors >= MAX_CONSECUTIVE_MODEL_ERRORS {
+                    record.stopping_reason = Some(format!(
+                        "model error at iteration {i} ({consecutive_model_errors} in a row): {e}"
+                    ));
+                    break;
+                }
+                feedback.push(Feedback {
+                    iteration: i,
+                    outcome: FeedbackOutcome::ModelError {
+                        error: e.to_string(),
+                    },
+                });
+                continue;
             }
         };
 
-        let mut reject =
-            |reasons: Vec<String>, unparseable: bool, record: &mut ExperimentRecord| {
-                let outcome = if unparseable {
-                    IterationOutcome::Unparseable {
-                        error: reasons.join("; "),
-                    }
-                } else {
-                    IterationOutcome::Rejected {
-                        reasons: reasons.clone(),
-                    }
-                };
-                record.iterations.push(IterationRecord {
-                    iteration: i,
-                    model: model.clone(),
-                    raw_output: Some(raw.clone()),
-                    outcome,
-                });
-                feedback.push(Feedback {
-                    iteration: i,
-                    outcome: FeedbackOutcome::Rejected { reasons },
-                });
+        let mut reject = |reasons: Vec<String>,
+                          proposed: Vec<ParameterChange>,
+                          unparseable: bool,
+                          record: &mut ExperimentRecord| {
+            let outcome = if unparseable {
+                IterationOutcome::Unparseable {
+                    error: reasons.join("; "),
+                }
+            } else {
+                IterationOutcome::Rejected {
+                    reasons: reasons.clone(),
+                }
             };
+            record.iterations.push(IterationRecord {
+                iteration: i,
+                model: model.clone(),
+                raw_output: Some(raw.clone()),
+                outcome,
+            });
+            feedback.push(Feedback {
+                iteration: i,
+                outcome: FeedbackOutcome::Rejected { proposed, reasons },
+            });
+        };
 
         let proposal = match Proposal::from_model_output(&raw) {
             Ok(p) => p,
             Err(e) => {
-                reject(vec![e.to_string()], true, &mut record);
+                reject(vec![e.to_string()], vec![], true, &mut record);
                 continue;
             }
         };
@@ -199,6 +243,7 @@ pub fn run_settling_task(
             Err(issues) => {
                 reject(
                     issues.iter().map(|x| x.to_string()).collect(),
+                    proposal.changes.clone(),
                     false,
                     &mut record,
                 );
@@ -208,18 +253,34 @@ pub fn run_settling_task(
         let next = match apply(&validated, &current) {
             Ok(w) => w,
             Err(e) => {
-                reject(vec![e.to_string()], false, &mut record);
+                reject(
+                    vec![e.to_string()],
+                    proposal.changes.clone(),
+                    false,
+                    &mut record,
+                );
                 continue;
             }
         };
 
+        let repeat_of_iteration = earlier_identical(&record, &next);
+        let applied = proposal.changes.clone();
         record.predictions.push(proposal.to_prediction(&model.name));
         let prediction_index = record.predictions.len() - 1;
         record.world_states.push(next.clone());
         let run = simulator.simulate(&next, &task.sim);
-        let settled = settling_time(&run);
-        let rel_error =
-            settled.map(|s| (s - task.target_settling_time_s).abs() / task.target_settling_time_s);
+        let goal = settling_time(&run).map(|observed| {
+            GoalCheck::new(
+                SETTLING_TIME,
+                observed,
+                Quantity {
+                    value: task.target_settling_time_s,
+                    unit: Unit::Second,
+                },
+                task.tolerance_rel,
+            )
+        });
+        let rel_error = goal.as_ref().map(|g| g.relative_error);
         let target_met = rel_error.is_some_and(|e| e <= task.tolerance_rel);
         last_error = rel_error;
 
@@ -231,10 +292,14 @@ pub fn run_settling_task(
                     notes,
                     ..
                 } => FeedbackOutcome::Simulated {
+                    applied,
+                    goal,
+                    repeat_of_iteration,
                     observations: observations.clone(),
                     notes: notes.clone(),
                 },
                 RunOutcome::Failed { error } => FeedbackOutcome::SimulationFailed {
+                    applied,
                     error: error.clone(),
                 },
             },
@@ -527,27 +592,199 @@ mod tests {
         record.to_json().unwrap();
     }
 
+    /// Replies from a script, where `None` is a model error.
+    struct Flaky {
+        script: std::collections::VecDeque<Option<String>>,
+        requests: Vec<ProposalRequest>,
+    }
+
+    impl Flaky {
+        fn new(script: Vec<Option<String>>) -> Flaky {
+            Flaky {
+                script: script.into(),
+                requests: vec![],
+            }
+        }
+    }
+
+    impl LlmAdapter for Flaky {
+        fn model_info(&self) -> ModelInfo {
+            ModelInfo {
+                name: "flaky".to_string(),
+                version: "test".to_string(),
+                settings: "scripted".to_string(),
+            }
+        }
+        fn propose(&mut self, r: &ProposalRequest) -> Result<String, LlmError> {
+            self.requests.push(r.clone());
+            match self.script.pop_front() {
+                Some(Some(text)) => Ok(text),
+                _ => Err(LlmError("reply was cut off".to_string())),
+            }
+        }
+    }
+
     #[test]
-    fn model_error_ends_the_run_and_keeps_what_happened() {
+    fn one_model_error_is_reported_back_and_the_run_continues() {
         let w = initial();
-        let mut llm = ScriptedAdapter::new(vec![text_for(&w, 3.0)]);
+        let mut llm = Flaky::new(vec![
+            Some(text_for(&w, 3.0)),
+            None,
+            Some(text_for(&w, 5.25)),
+        ]);
         let record =
             run_settling_task(&mut llm, &BaselineSimulator, initial(), &task(), "t3").unwrap();
-        assert_eq!(record.iterations.len(), 2);
-        assert!(matches!(
-            record.iterations[0].outcome,
-            IterationOutcome::Simulated { .. }
-        ));
+        assert_eq!(record.iterations.len(), 3);
         assert!(matches!(
             record.iterations[1].outcome,
             IterationOutcome::ModelError { .. }
         ));
         assert!(record.iterations[1].raw_output.is_none());
-        assert!(record
-            .stopping_reason
-            .unwrap()
-            .contains("model error at iteration 2"));
+        assert_eq!(
+            record.stopping_reason.as_deref(),
+            Some("target met at iteration 3")
+        );
+        // the third request told the model about the failed second one
+        let fb = &llm.requests[2].feedback;
+        assert_eq!(fb.len(), 2);
+        assert_eq!(fb[1].iteration, 2);
+        match &fb[1].outcome {
+            FeedbackOutcome::ModelError { error } => assert!(error.contains("cut off")),
+            other => panic!("{other:?}"),
+        }
+        record.to_json().unwrap();
+    }
+
+    #[test]
+    fn consecutive_model_errors_end_the_run_and_keep_what_happened() {
+        let w = initial();
+        let mut llm = Flaky::new(vec![Some(text_for(&w, 3.0)), None, None, None]);
+        let record =
+            run_settling_task(&mut llm, &BaselineSimulator, initial(), &task(), "t3b").unwrap();
+        let n = 1 + MAX_CONSECUTIVE_MODEL_ERRORS as usize;
+        assert_eq!(record.iterations.len(), n);
+        assert!(record.iterations[1..]
+            .iter()
+            .all(|i| matches!(i.outcome, IterationOutcome::ModelError { .. })));
+        let reason = record.stopping_reason.clone().unwrap();
+        assert!(
+            reason.contains(&format!("model error at iteration {n}")),
+            "{reason}"
+        );
+        assert!(reason.contains("in a row"), "{reason}");
         assert_eq!(record.simulation_runs.len(), 1);
+        // the last simulated result is still validated against the target
+        assert_eq!(record.validations.len(), 1);
+        assert_eq!(llm.requests.len(), n);
+    }
+
+    #[test]
+    fn feedback_names_the_simulated_change_the_goal_and_repeats() {
+        let w = initial();
+        let damper = damper_id(&w);
+        // 2.0 is the initial damping, so the first proposal repeats nothing
+        // that was simulated; the third repeats the first.
+        let mut llm = Flaky::new(vec![
+            Some(text_for(&w, 3.0)),
+            Some(text_for(&w, 40.0)),
+            Some(text_for(&w, 3.0)),
+            Some(text_for(&w, 900.0)),
+            Some(text_for(&w, 5.25)),
+        ]);
+        let record =
+            run_settling_task(&mut llm, &BaselineSimulator, initial(), &task(), "t7").unwrap();
+        assert_eq!(record.iterations.len(), 5);
+        let fb = &llm.requests[4].feedback;
+        assert_eq!(fb.len(), 4);
+
+        let sim = |k: usize| match &fb[k].outcome {
+            FeedbackOutcome::Simulated {
+                applied,
+                goal,
+                repeat_of_iteration,
+                observations,
+                ..
+            } => (
+                applied.clone(),
+                goal.clone().unwrap(),
+                *repeat_of_iteration,
+                observations.clone(),
+            ),
+            other => panic!("{other:?}"),
+        };
+
+        // c = 3: underdamped, settles too slowly
+        let (applied, goal, repeat, obs) = sim(0);
+        assert_eq!(applied.len(), 1);
+        assert_eq!(applied[0].entity_id, damper);
+        assert_eq!(applied[0].value, 3.0);
+        assert_eq!(goal.observation, "settling_time");
+        assert_eq!(goal.status, crate::proposal::GoalStatus::AboveTarget);
+        assert_eq!(goal.target.value, 1.4);
+        assert_eq!(goal.target.unit, Unit::Second);
+        let observed = obs.iter().find(|o| o.name == "settling_time").unwrap();
+        assert_eq!(goal.observed, observed.quantity);
+        assert!((goal.relative_error - (goal.observed.value - 1.4).abs() / 1.4).abs() < 1e-12);
+        assert_eq!(repeat, None);
+
+        // c = 40: overdamped, about 1.49 s, just above the tolerance band
+        let (applied, goal, repeat, _) = sim(1);
+        assert_eq!(applied[0].value, 40.0);
+        assert_eq!(goal.status, crate::proposal::GoalStatus::AboveTarget);
+        assert_eq!(repeat, None);
+
+        // c = 3 again: flagged as a repeat of iteration 1, same result
+        let (applied, goal3, repeat, _) = sim(2);
+        assert_eq!(applied[0].value, 3.0);
+        assert_eq!(repeat, Some(1));
+        assert_eq!(goal3, sim(0).1);
+
+        // out of range: rejected, and the rejected change is reported
+        match &fb[3].outcome {
+            FeedbackOutcome::Rejected { proposed, reasons } => {
+                assert_eq!(proposed.len(), 1);
+                assert_eq!(proposed[0].value, 900.0);
+                assert!(!reasons.is_empty());
+            }
+            other => panic!("{other:?}"),
+        }
+
+        // the reference value meets the goal
+        assert!(matches!(
+            record.iterations[4].outcome,
+            IterationOutcome::Simulated {
+                target_met: true,
+                ..
+            }
+        ));
+
+        // the request the model sees carries these fields as JSON
+        let json = serde_json::to_value(&llm.requests[4]).unwrap();
+        let first = &json["feedback"][0]["outcome"];
+        assert_eq!(first["status"], "Simulated");
+        assert_eq!(first["applied"][0]["value"], 3.0);
+        assert_eq!(first["goal"]["status"], "above_target");
+        assert!(first.get("repeat_of_iteration").is_none());
+        assert_eq!(json["feedback"][2]["outcome"]["repeat_of_iteration"], 1);
+        assert_eq!(
+            json["feedback"][3]["outcome"]["proposed"][0]["value"],
+            900.0
+        );
+    }
+
+    #[test]
+    fn goal_check_classifies_against_the_tolerance() {
+        use crate::proposal::GoalStatus;
+        let q = |v: f64| Quantity {
+            value: v,
+            unit: Unit::Second,
+        };
+        let check = |v: f64| GoalCheck::new("settling_time", q(v), q(1.4), 0.05).status;
+        assert_eq!(check(1.4), GoalStatus::Met);
+        assert_eq!(check(1.4 * 1.049), GoalStatus::Met);
+        assert_eq!(check(1.4 * 0.951), GoalStatus::Met);
+        assert_eq!(check(1.488), GoalStatus::AboveTarget);
+        assert_eq!(check(0.808), GoalStatus::BelowTarget);
     }
 
     #[test]

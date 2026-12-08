@@ -25,7 +25,7 @@ Phases 0 to 2 are built. The loop has been run against two small real models (20
 
 ## Waiting on the owner
 
-1. Real-model run: done on 2026-12-08 (see the session log). Rerun after the feedback fix with the workflow in `.github/workflows/real-model-run.yml`.
+1. Real-model run: done on 2026-12-08 with small models (see the session log). Next model evaluation: a capable model on a GPU, against the hardened loop, when the owner has the hardware. The workflow `.github/workflows/real-model-run.yml` is for CPU runs.
 2. Phase 5 "domain-specific modules" is deliberately not started: it needs evaluation criteria first, which are the owner's to set.
 3. Everything in Phases 3 to 5 is tested on the mass-spring-damper with simulated data. Nothing has been checked against empirical data or a second physical system.
 4. Revoke the GitHub token when the owner ends the session.
@@ -45,13 +45,20 @@ Phases 0 to 2 are built. The loop has been run against two small real models (20
 
 ## Session log
 
+### 2026-12-08 (session 2, loop hardening)
+
+- Owner direction: NovaLoop is a research prototype. The priority is a sound, hardened core feedback loop. No more runs on small models on weak hardware; the next model evaluation should use a capable model on a GPU.
+- Done: feedback entries are now self-contained. A simulated entry carries `applied` (the simulated change), `goal` (`GoalCheck`: observed, target, relative error, tolerance, met / above / below) and `repeat_of_iteration`. Rejected entries carry the proposed change. A failed model call is recorded and fed back as `ModelError`, and the run stops only after `MAX_CONSECUTIVE_MODEL_ERRORS` (2) in a row. The objective text tells the model about these fields. README marks the project as a research prototype and summarizes the first run; the architecture doc describes the feedback contract.
+- Verified: 100 core tests and 8 llm tests pass (new tests: feedback contents and JSON shape, repeat detection, rejected proposals, one model error recovered, consecutive errors stop the run, goal classification at the tolerance edges). fmt and clippy -D warnings for the core and llm crates. The MuJoCo crate was not built locally (no library in this container); it does not use the changed types, and CI builds it.
+- Not verified: the hardened loop with any real model.
+
 ### 2026-12-08 (session 2, first real-model run)
 
 - Done: first real-model runs of the settling task, on a GitHub-hosted CPU runner (workflow `.github/workflows/real-model-run.yml`, added by the owner because pushing it from the agent session was refused). Qwen2.5-1.5B-Instruct and Qwen3-4B-Instruct-2507, both Q4_K_M, llama.cpp server v1.1.1, each with both `response_format` forms. Added `ResponseFormat::JsonObject` and `--response-format` (llama-cpp-python 0.3.38 rejects the nested form) and `--timeout-s`. Phase 2 item "demonstrate multiple iterations" ticked. Evidence and analysis in `experiments/2026-12-real-model-run/`.
 - Verified: 6 to 8 iterations per run. Every reply parsed (29 of 29 complete replies), and every proposal was within limits. The llama.cpp server accepted both schema forms; replies follow the schema's key order, which suggests constrained decoding. fmt, clippy and tests pass for the core and llm crates.
 - Not achieved: no run reached the target (best 1.488 s against 1.4 s). The 1.5B model repeated itself. The 4B model raised damping past the target and mismatched earlier values in its rationales.
 - Found: `FeedbackOutcome::Simulated` does not include the simulated change, so the model cannot tell which damping produced which result.
-- Next: add the applied change to feedback, rerun the workflow, and then decide on decision 0004. The target has an overdamped solution (c between 30 and 40) as well as c = 5.25; the prototype spec mentions only the latter.
+- Next: done in the following entry (feedback fix). Decision 0004 waits for a GPU run. The target has an overdamped solution (c between 30 and 40) as well as c = 5.25; the prototype spec mentions only the latter.
 
 ### 2026-12-03 (session 1, remaining items and public release)
 
