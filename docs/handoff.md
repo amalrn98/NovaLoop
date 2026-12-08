@@ -9,7 +9,7 @@ The repository is public and open source (owner, 2026-12-03). Do not commit toke
 - `crates/novaloop-core`: units, world state, reference solution, baseline simulator, normalizer, experiment records, proposal schema and validation, orchestrator loop, and the Phase 3 to 5 modules: `graph` (world model), `design` (engineering workflows), `hypothesis` (scientific exploration). Runs without any C library.
 - `crates/novaloop-mujoco`: MuJoCo adapter (pinned `mujoco-rs`, MuJoCo C library fetched by `scripts/setup-mujoco.sh`).
 - `crates/novaloop-llm`: OpenAI-compatible HTTP adapter and `examples/settling_task.rs`.
-- Tags `spike/rapier` and `spike/mujoco` hold the engine comparison code (formerly branches). They are not merged on purpose.
+- Branches `spike/rapier` and `spike/mujoco` hold the engine comparison code. They are not merged on purpose. All other branches were deleted on 2026-12-08; only `main` and these two remain.
 
 Phases 0 to 2 are built. The loop has been run against two small real models (2026-12-08, `experiments/2026-12-real-model-run/`); neither reached the target. See `docs/roadmap.md` for the exact checkboxes.
 
@@ -51,7 +51,7 @@ Phases 0 to 2 are built. The loop has been run against two small real models (20
 - Done: feedback entries are now self-contained. A simulated entry carries `applied` (the simulated change), `goal` (`GoalCheck`: observed, target, relative error, tolerance, met / above / below) and `repeat_of_iteration`. Rejected entries carry the proposed change. A failed model call is recorded and fed back as `ModelError`, and the run stops only after `MAX_CONSECUTIVE_MODEL_ERRORS` (2) in a row. The objective text tells the model about these fields. README marks the project as a research prototype and summarizes the first run; the architecture doc describes the feedback contract.
 - Verified: 100 core tests and 8 llm tests pass (new tests: feedback contents and JSON shape, repeat detection, rejected proposals, one model error recovered, consecutive errors stop the run, goal classification at the tolerance edges). fmt and clippy -D warnings for the core and llm crates. The MuJoCo crate was not built locally (no library in this container); it does not use the changed types, and CI builds it.
 - Not verified: the hardened loop with any real model.
-- Branches: at the owner's request all work was merged into `main` directly (this branch and `claude/sweet-edison-f2gb78`, the live-graph work), and every other branch was deleted. The engine spikes are kept as tags `spike/rapier` and `spike/mujoco`. Core 102 tests and llm 8 tests pass on the merge.
+- Branches: at the owner's request all work was merged into `main` directly (this branch and `claude/sweet-edison-f2gb78`, the live-graph work), and the owner deleted every other branch except the two engine spikes. Core 102 tests and llm 8 tests pass on the merge.
 
 ### 2026-12-08 (session 2, first real-model run)
 
