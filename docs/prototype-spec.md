@@ -101,4 +101,4 @@ Note: with the 2 percent band, settling time is a step function of `c`, not a sm
 
 - Settling time is taken as the first time after which |x| stays within 2 percent of |x0| (adopted; confirm if a different band is wanted)
 - ~~Choose the first simulation path~~ Done: MuJoCo adapter, RK4 baseline as reference (see `docs/decisions/0002-physics-engine-selection.md`)
-- Choose the implementation language (see `docs/decisions/0001-implementation-language.md`)
+- ~~Choose the implementation language~~ Done: Rust (see `docs/decisions/0001-implementation-language.md`)

@@ -9,7 +9,7 @@ The repository is public and open source (owner, 2026-12-03). Do not commit toke
 - `crates/novaloop-core`: units, world state, reference solution, baseline simulator, normalizer, experiment records, proposal schema and validation, orchestrator loop, and the Phase 3 to 5 modules: `graph` (world model), `design` (engineering workflows), `hypothesis` (scientific exploration). Runs without any C library.
 - `crates/novaloop-mujoco`: MuJoCo adapter (pinned `mujoco-rs`, MuJoCo C library fetched by `scripts/setup-mujoco.sh`).
 - `crates/novaloop-llm`: OpenAI-compatible HTTP adapter and `examples/settling_task.rs`.
-- Branches `spike/rapier` and `spike/mujoco` hold the engine comparison code. They are not merged on purpose.
+- Tags `spike/rapier` and `spike/mujoco` hold the engine comparison code (formerly branches). They are not merged on purpose.
 
 Phases 0 to 2 are built. The loop has been run against two small real models (2026-12-08, `experiments/2026-12-real-model-run/`); neither reached the target. See `docs/roadmap.md` for the exact checkboxes.
 
@@ -51,6 +51,7 @@ Phases 0 to 2 are built. The loop has been run against two small real models (20
 - Done: feedback entries are now self-contained. A simulated entry carries `applied` (the simulated change), `goal` (`GoalCheck`: observed, target, relative error, tolerance, met / above / below) and `repeat_of_iteration`. Rejected entries carry the proposed change. A failed model call is recorded and fed back as `ModelError`, and the run stops only after `MAX_CONSECUTIVE_MODEL_ERRORS` (2) in a row. The objective text tells the model about these fields. README marks the project as a research prototype and summarizes the first run; the architecture doc describes the feedback contract.
 - Verified: 100 core tests and 8 llm tests pass (new tests: feedback contents and JSON shape, repeat detection, rejected proposals, one model error recovered, consecutive errors stop the run, goal classification at the tolerance edges). fmt and clippy -D warnings for the core and llm crates. The MuJoCo crate was not built locally (no library in this container); it does not use the changed types, and CI builds it.
 - Not verified: the hardened loop with any real model.
+- Branches: at the owner's request all work was merged into `main` directly (this branch and `claude/sweet-edison-f2gb78`, the live-graph work), and every other branch was deleted. The engine spikes are kept as tags `spike/rapier` and `spike/mujoco`. Core 102 tests and llm 8 tests pass on the merge.
 
 ### 2026-12-08 (session 2, first real-model run)
 
@@ -59,6 +60,13 @@ Phases 0 to 2 are built. The loop has been run against two small real models (20
 - Not achieved: no run reached the target (best 1.488 s against 1.4 s). The 1.5B model repeated itself. The 4B model raised damping past the target and mismatched earlier values in its rationales.
 - Found: `FeedbackOutcome::Simulated` does not include the simulated change, so the model cannot tell which damping produced which result.
 - Next: done in the following entry (feedback fix). Decision 0004 waits for a GPU run. The target has an overdamped solution (c between 30 and 40) as well as c = 5.25; the prototype spec mentions only the latter.
+
+### 2026-12-08 (session 2, cleanups and live graph)
+
+- Done: removed the committed `MUJOCO_LOG.TXT` and ignored it; fixed stale status lines in the README and prototype spec. Added `orchestrator::StepHook` and `run_settling_task_with_hook`; `graph_link::GraphHook` commits each simulated iteration to the world graph while the loop runs. `run_settling_task_on_graph` now uses it and also checks the live history equals the replay of the record. Started a separate cloud session on branch `claude/real-model-run` for the real-model run on CPU.
+- Verified: core tests (99) and clippy on the core and LLM crates. New tests: the graph holds each accepted damping value at the iteration it was simulated, rejected replies add no version, and a refusing hook stops the run with the step kept in the record.
+- Not verified: MuJoCo crate tests were not run in this session (its code is unchanged and uses the unchanged `run_settling_task`).
+- Still open: the model is still given the Phase 1 world state, not the graph itself. Changing what the model sees changes the prompt, so it should wait for the real-model results.
 
 ### 2026-12-03 (session 1, remaining items and public release)
 
