@@ -32,3 +32,14 @@ Not verified: any measured behavior on our task, memory use of a given quantizat
 - The first run records, for this model: iterations to reach the target, replies that failed to parse, proposals that failed validation, and the final damping against the baseline value (c = 5.25 for a 1.4 s target).
 - If the model fails on the constraint handling, move to a larger model or a second family and write a new record that supersedes this one.
 - No model has been run yet. The roadmap item "demonstrate multiple iterations in a bounded task" stays open until a real run is recorded.
+
+## First run (2026-12-08)
+
+Recorded in `experiments/2026-12-real-model-run/`. Qwen3-4B-Instruct-2507 Q4_K_M (unsloth GGUF) on the llama.cpp server, 4 CPUs, temperature 0:
+
+- 8 iterations in each of two runs. 0 unparseable replies, 0 rejected proposals, 0 model errors. About 2 minutes per request.
+- Target not reached. Best settling time 1.488 s at 40 N s/m (relative error 0.063, tolerance 0.05). The final damping, 120 N s/m, is far from the baseline value of 5.25.
+- In iteration 1 it computed c ≈ 5.72 N s/m correctly and then rounded it up to 10. After that it raised damping every iteration, past the overdamped crossing of the target.
+- For comparison, Qwen2.5-1.5B-Instruct alternated between 10 and 15 N s/m, and one of its replies was cut off at 1024 tokens.
+
+The choice stands for now. The 4B model handled the format and the limits without errors and changed its proposal every time, which the 1.5B model did not. The run does not show whether it can reach the target, because the feedback did not tell it which damping produced each result. Re-evaluate after that is fixed, before moving to a larger model.

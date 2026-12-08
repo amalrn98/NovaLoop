@@ -11,7 +11,7 @@ The repository is public and open source (owner, 2026-12-03). Do not commit toke
 - `crates/novaloop-llm`: OpenAI-compatible HTTP adapter and `examples/settling_task.rs`.
 - Branches `spike/rapier` and `spike/mujoco` hold the engine comparison code. They are not merged on purpose.
 
-Phases 0 to 2 are built and tested with mocks. No real language model has been run. See `docs/roadmap.md` for the exact checkboxes.
+Phases 0 to 2 are built. The loop has been run against two small real models (2026-12-08, `experiments/2026-12-real-model-run/`); neither reached the target. See `docs/roadmap.md` for the exact checkboxes.
 
 ## Decisions
 
@@ -20,12 +20,12 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 | 0001 | Rust |
 | 0002 | MuJoCo |
 | 0003 | Model behind an OpenAI-compatible HTTP server; llama.cpp first |
-| 0004 | Qwen3-4B-Instruct-2507, provisional until a real run |
+| 0004 | Qwen3-4B-Instruct-2507, still provisional after the first run (target not reached) |
 | 0005 | Property-graph world model, MuJoCo-only scene linkage (owner chose, 2026-12-03) |
 
 ## Waiting on the owner
 
-1. Real-model run: follow `docs/running-with-a-model.md` (0.8B smoke test, then the 4B model) and send back `record.json` plus the hardware used. This closes the last open Phase 2 item and confirms which `response_format` form the server enforces.
+1. Real-model run: done on 2026-12-08 (see the session log). Rerun after the feedback fix with the workflow in `.github/workflows/real-model-run.yml`.
 2. Phase 5 "domain-specific modules" is deliberately not started: it needs evaluation criteria first, which are the owner's to set.
 3. Everything in Phases 3 to 5 is tested on the mass-spring-damper with simulated data. Nothing has been checked against empirical data or a second physical system.
 4. Revoke the GitHub token when the owner ends the session.
@@ -41,16 +41,17 @@ Phases 0 to 2 are built and tested with mocks. No real language model has been r
 ## Environment notes
 
 - GitHub pushes and pull request creation need a token the owner provides per session. Settings such as repository description and topics were blocked for the agent and were set by the owner.
-- Outbound network from the agent sandbox is limited to package registries and GitHub, so model downloads and real-model runs happen on the owner's machine.
+- Model downloads into the agent sandbox were refused in session 2. Real-model runs go through the GitHub Actions workflow `.github/workflows/real-model-run.yml` (CPU runner, about 3 minutes for the 1.5B model and 16 minutes for the 4B model per run). Changes to that workflow are made by the owner.
 
 ## Session log
 
-### 2026-12-08 (session 2, real-model run attempt)
+### 2026-12-08 (session 2, first real-model run)
 
-- Done: installed `llama-cpp-python[server]` 0.3.38 (CPU build) on the cloud container. Picked Qwen2.5-1.5B-Instruct Q4_K_M and Qwen3-4B-Instruct-2507 Q4_K_M (unsloth), both apache-2.0. Found that llama-cpp-python rejects the adapter's nested `response_format` form; added `ResponseFormat::JsonObject` and `--response-format json_object` with a test. Evidence in `experiments/2026-12-real-model-run/`.
-- Verified: fmt, clippy -D warnings and tests for the core and llm crates. The request-format finding was checked against llama-cpp-python's request validation, not on a model.
-- Not done: no model weights were downloaded (Hugging Face redirects to `us.aws.cdn.hf.co`; after that host was allowed, downloads were refused by the session's automated permission check). No real-model run, so the Phase 2 item stays open.
-- Next: get a GGUF file onto the machine (owner upload, or a session where the download is permitted) and run the commands in the experiment README.
+- Done: first real-model runs of the settling task, on a GitHub-hosted CPU runner (workflow `.github/workflows/real-model-run.yml`, added by the owner because pushing it from the agent session was refused). Qwen2.5-1.5B-Instruct and Qwen3-4B-Instruct-2507, both Q4_K_M, llama.cpp server v1.1.1, each with both `response_format` forms. Added `ResponseFormat::JsonObject` and `--response-format` (llama-cpp-python 0.3.38 rejects the nested form) and `--timeout-s`. Phase 2 item "demonstrate multiple iterations" ticked. Evidence and analysis in `experiments/2026-12-real-model-run/`.
+- Verified: 6 to 8 iterations per run. Every reply parsed (29 of 29 complete replies), and every proposal was within limits. The llama.cpp server accepted both schema forms; replies follow the schema's key order, which suggests constrained decoding. fmt, clippy and tests pass for the core and llm crates.
+- Not achieved: no run reached the target (best 1.488 s against 1.4 s). The 1.5B model repeated itself. The 4B model raised damping past the target and mismatched earlier values in its rationales.
+- Found: `FeedbackOutcome::Simulated` does not include the simulated change, so the model cannot tell which damping produced which result.
+- Next: add the applied change to feedback, rerun the workflow, and then decide on decision 0004. The target has an overdamped solution (c between 30 and 40) as well as c = 5.25; the prototype spec mentions only the latter.
 
 ### 2026-12-03 (session 1, remaining items and public release)
 

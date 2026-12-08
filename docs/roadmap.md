@@ -28,10 +28,10 @@ This roadmap prioritizes a verifiable end-to-end loop before adding model comple
 ## Phase 2: Language-model integration
 
 - [x] Define a structured proposal schema for the LLM (`novaloop-core::proposal`: strict JSON, parameter changes with units, rationale, assumptions, predictions, rejection conditions; JSON Schema for constrained decoding).
-- [x] Implement a replaceable LLM adapter (`LlmAdapter` trait; `crates/novaloop-llm` for OpenAI-compatible servers, tested against a mock server only; not yet run against a real model, see decision 0003).
+- [x] Implement a replaceable LLM adapter (`LlmAdapter` trait; `crates/novaloop-llm` for OpenAI-compatible servers, tested against a mock server and run against the llama.cpp server with two real models, see `experiments/2026-12-real-model-run/`).
 - [x] Validate and constrain model-generated proposals before execution (`proposal::validate` and `apply`: entity and parameter match, units, ranges, counts, text limits; all issues reported; input state never mutated).
 - [x] Return normalized simulation feedback to the LLM (`orchestrator`: observations, notes, rejections and simulator failures go back as `Feedback`).
-- [ ] Demonstrate multiple iterations in a bounded task. The loop (`orchestrator::run_settling_task`) is tested with a bisection stub and scripted replies on both the RK4 baseline and MuJoCo, and over HTTP against a mock server. It has not been run with a real language model, so this stays open.
+- [x] Demonstrate multiple iterations in a bounded task. Run on 2026-12-08 with Qwen2.5-1.5B-Instruct and Qwen3-4B-Instruct-2507 (Q4_K_M, llama.cpp, CPU): 6 to 8 iterations per run, every proposal, reply and simulation recorded, all proposals within limits (`experiments/2026-12-real-model-run/`). The revisions are traceable but poor: neither model reached the 1.4 s target (best 1.488 s), the 1.5B model repeated itself, and the 4B model raised damping past the target. The feedback does not yet name the simulated damping value, which the next change should fix.
 - [x] Record every proposal, decision, and result (`ExperimentRecord::iterations` and `world_states`: raw model text, model identity, outcome of every request including model errors, unparseable and rejected replies; predictions kept apart from simulation runs).
 
 **Exit criterion:** The LLM can propose a change, receive simulation feedback, and make a traceable revision.

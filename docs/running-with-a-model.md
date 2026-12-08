@@ -1,6 +1,6 @@
 # Running the settling-time task with a real model
 
-This is the first check against a real model, which the roadmap still lists as open. It needs a machine that can run a small language model. Nothing here has been run against a real model yet.
+This was first done on 2026-12-08; results are in `experiments/2026-12-real-model-run/`. The same runs can be repeated on a GitHub-hosted runner with `.github/workflows/real-model-run.yml`. The steps below are for running on your own machine.
 
 ## 1. Start an OpenAI-compatible server
 
@@ -21,7 +21,7 @@ cargo run -p novaloop-llm --example settling_task -- \
     --url http://127.0.0.1:8080 --model <any name> --out record.json
 ```
 
-For the llama-cpp-python server (`python -m llama_cpp.server`), add `--response-format json_object`: it rejects the default nested form with HTTP 422 (checked against version 0.3.38, see `experiments/2026-12-real-model-run/`).
+The llama.cpp server (release v1.1.1) accepted both the default nested form and `--response-format json_object`. For the llama-cpp-python server (`python -m llama_cpp.server`), add `--response-format json_object`: it rejects the default nested form with HTTP 422 (checked against version 0.3.38, see `experiments/2026-12-real-model-run/`).
 
 Options: `--target` (settling time in seconds, default 1.4), `--tolerance` (relative, default 0.05), `--max-iterations` (default 8). If the server needs a key, set `NOVALOOP_API_KEY`.
 
