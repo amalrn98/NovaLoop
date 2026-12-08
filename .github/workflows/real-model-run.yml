@@ -43,9 +43,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/llama" "$OUT"
           tag=$(gh release view --repo ggml-org/llama.cpp --json tagName -q .tagName)
-          gh release download "$tag" --repo ggml-org/llama.cpp --pattern '*bin-ubuntu-x64.zip' --dir "$RUNNER_TEMP/llama"
-          unzip -q "$RUNNER_TEMP"/llama/*.zip -d "$RUNNER_TEMP/llama"
-          server=$(find "$RUNNER_TEMP/llama" -type f -name llama-server | head -1)
+          git clone --depth 1 --branch "$tag" https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama/src"
+          cmake -S "$RUNNER_TEMP/llama/src" -B "$RUNNER_TEMP/llama/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF
+          cmake --build "$RUNNER_TEMP/llama/build" --target llama-server -j "$(nproc)"
+          server="$RUNNER_TEMP/llama/build/bin/llama-server"
           chmod +x "$server"
           echo "SERVER=$server" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$(dirname "$server")" >> "$GITHUB_ENV"
