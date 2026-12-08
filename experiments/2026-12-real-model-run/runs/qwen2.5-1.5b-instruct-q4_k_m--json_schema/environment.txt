@@ -1,0 +1,13 @@
+llama.cpp release: v1.1.1
+model repo: Qwen/Qwen2.5-1.5B-Instruct-GGUF
+model revision: 91cad51170dc346986eccefdc2dd33a9da36ead9
+model file: qwen2.5-1.5b-instruct-q4_k_m.gguf
+model sha256: 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+model bytes: 1117320736
+response_format: json_schema
+cpus: 4
+cpu model: AMD EPYC 9V74 80-Core Processor
+memory: 15 GB
+runner os: Ubuntu 26.04.1 LTS
+version: 1.1.1-dev (build 1, commit 1579b02)
+built with GNU 15.2.0 for Linux x86_64

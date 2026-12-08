@@ -1,0 +1,13 @@
+iteration 1: damping 10 N s/m, target met: false
+iteration 2: damping 15 N s/m, target met: false
+iteration 3: damping 30 N s/m, target met: false
+iteration 4: damping 40 N s/m, target met: false
+iteration 5: damping 50 N s/m, target met: false
+iteration 6: damping 80 N s/m, target met: false
+iteration 7: damping 100 N s/m, target met: false
+iteration 8: damping 120 N s/m, target met: false
+stopped: iteration limit (8) reached without meeting the target
+last relative settling-time error: 2.336 (threshold 0.05)
+record written to out/qwen3-4b-instruct-2507-q4_k_m--json_schema/record.json
+exit code: 0
+wall time: 974 s

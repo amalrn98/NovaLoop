@@ -1,0 +1,11 @@
+iteration 1: damping 10 N s/m, target met: false
+iteration 2: damping 15 N s/m, target met: false
+iteration 3: damping 20 N s/m, target met: false
+iteration 4: damping 10 N s/m, target met: false
+iteration 5: damping 10 N s/m, target met: false
+iteration 6: model error: model call failed: reply was cut off at max_tokens, so it is not used
+stopped: model error at iteration 6: model call failed: reply was cut off at max_tokens, so it is not used
+last relative settling-time error: 0.423 (threshold 0.05)
+record written to out/qwen2.5-1.5b-instruct-q4_k_m--json_schema/record.json
+exit code: 0
+wall time: 142 s
