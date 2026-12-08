@@ -5,6 +5,8 @@
 //!     --url http://127.0.0.1:8080 --model <name> [--target 1.4] [--tolerance 0.05] \
 //!     [--max-iterations 8] [--out record.json] [--response-format json_schema|json_object]
 //!
+//! `--timeout-s` sets the per-request timeout (default 120).
+//!
 //! `--response-format json_object` sends the flatter schema form that the
 //! llama-cpp-python server requires; the default `json_schema` is the OpenAI
 //! form that the llama.cpp C++ server accepts.
@@ -63,6 +65,7 @@ fn main() {
 
     let mut cfg = HttpConfig::local(&url, &model);
     cfg.api_key = std::env::var("NOVALOOP_API_KEY").ok();
+    cfg.timeout = std::time::Duration::from_secs_f64(num("--timeout-s", 120.0));
     cfg.response_format = match arg(&args, "--response-format").as_deref() {
         None | Some("json_schema") => ResponseFormat::JsonSchema,
         Some("json_object") => ResponseFormat::JsonObject,
